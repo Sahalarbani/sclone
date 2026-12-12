@@ -2,31 +2,27 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="0dp" android:layout_height="wrap_content"
     android:layout_weight="1" android:background="@drawable/bg_card"
-    android:clickable="true" android:elevation="2dp" android:focusable="true"
+    android:clickable="true" android:focusable="true"
     android:gravity="center_horizontal" android:orientation="vertical"
-    android:paddingStart="8dp" android:paddingEnd="8dp"
-    android:paddingTop="16dp" android:paddingBottom="14dp">
-
+    android:padding="12dp">
     <FrameLayout
         android:id="@+id/grid_tile"
-        android:layout_width="56dp" android:layout_height="56dp">
+        android:layout_width="48dp" android:layout_height="48dp">
         <ImageView
             android:id="@+id/grid_tile_icon"
-            android:layout_width="32dp" android:layout_height="32dp"
+            android:layout_width="28dp" android:layout_height="28dp"
             android:layout_gravity="center" />
     </FrameLayout>
-
     <TextView
         android:id="@+id/grid_service_name"
         android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginTop="10dp" android:ellipsize="end"
+        android:layout_marginTop="8dp" android:ellipsize="end"
         android:gravity="center" android:maxLines="1"
-        android:textColor="@color/ink" android:textSize="13sp"
+        android:textColor="@color/ink" android:textSize="14sp"
         android:textStyle="bold" />
-
     <TextView
         android:id="@+id/grid_service_domain" style="@style/TextCaption"
         android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginTop="2dp" android:ellipsize="end"
-        android:gravity="center" android:maxLines="1" android:textSize="11sp" />
+        android:layout_marginTop="4dp" android:ellipsize="end"
+        android:gravity="center" android:maxLines="1" />
 </LinearLayout>

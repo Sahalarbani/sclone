@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Sclone</string>
-    <string name="main_subtitle">Tiap profil = satu akun di proses dan profil WebView sendiri.</string>
+    <string name="main_subtitle">Satu profil untuk satu akun, datanya terpisah.</string>
     <string name="main_empty_title">Belum ada profil</string>
     <string name="main_empty">Buat profil pertama untuk membuka layanan dengan akun terpisah.</string>
     <string name="main_no_result_title">Tidak ada hasil</string>
@@ -23,14 +23,14 @@
     <string name="tab_services">Layanan</string>
     <string name="tab_debug">Debug</string>
     <string name="services_title">Layanan</string>
-    <string name="services_subtitle">Ketuk layanan untuk membuat profil baru di slot isolasi sendiri.</string>
+    <string name="services_subtitle">Pilih layanan untuk membuat profil baru.</string>
     <string name="services_empty_title">Layanan tidak ditemukan</string>
     <string name="services_empty">Tidak ada layanan yang cocok dengan pencarianmu.</string>
     <string name="category_ai">AI</string>
     <string name="category_social">Sosial</string>
     <string name="category_custom">Custom</string>
     <string name="debug_title">Debug</string>
-    <string name="debug_subtitle">Log aktivitas aplikasi (tanpa cookie, token, dan query URL).</string>
+    <string name="debug_subtitle">Log aktivitas untuk membantu perbaikan.</string>
     <string name="debug_info_title">Info aplikasi</string>
     <string name="debug_log_title">Log</string>
     <string name="debug_empty_title">Belum ada log</string>

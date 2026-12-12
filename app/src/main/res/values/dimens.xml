@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Design tokens Sclone (audit presisi v0.3.1, keluhan user 2026-12-12).
+     Spacing HANYA grid 4pt: 4/8/12/16/24/32. Teks: 12/14/16/20.
+     Ikon: 20 kontrol, 24 navbar/topbar, brand 28 di tile 48 radius 14. -->
+<resources>
+    <dimen name="space_4">4dp</dimen>
+    <dimen name="space_8">8dp</dimen>
+    <dimen name="space_12">12dp</dimen>
+    <dimen name="space_16">16dp</dimen>
+    <dimen name="space_24">24dp</dimen>
+    <dimen name="space_32">32dp</dimen>
+    <dimen name="screen_margin">16dp</dimen>
+    <dimen name="card_gap">12dp</dimen>
+    <dimen name="card_padding">16dp</dimen>
+    <dimen name="compact_padding">12dp</dimen>
+    <dimen name="search_height">48dp</dimen>
+    <dimen name="button_height">52dp</dimen>
+    <dimen name="button_height_secondary">48dp</dimen>
+    <dimen name="chip_height">36dp</dimen>
+    <dimen name="navbar_height">64dp</dimen>
+    <dimen name="touch_target">48dp</dimen>
+    <dimen name="icon_control">20dp</dimen>
+    <dimen name="icon_nav">24dp</dimen>
+    <dimen name="icon_brand">28dp</dimen>
+    <dimen name="tile_size">48dp</dimen>
+    <dimen name="radius_card">16dp</dimen>
+    <dimen name="radius_control">12dp</dimen>
+    <dimen name="radius_tile">14dp</dimen>
+    <!-- ruang bawah konten di atas navbar floating: 64 + 12 + 12 -->
+    <dimen name="content_bottom_padding">88dp</dimen>
+</resources>

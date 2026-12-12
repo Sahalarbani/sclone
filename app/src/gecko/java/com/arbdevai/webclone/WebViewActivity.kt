@@ -523,10 +523,10 @@ open class WebViewActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(getColor(R.color.surface))
-            setPadding(dp(16), dp(8), dp(8), dp(8))
+            setPadding(dp(16), dp(4), dp(4), dp(4))
             addView(TextView(this@WebViewActivity).apply {
                 text = "Popup — $profileName"
-                textSize = 15f
+                textSize = 16f
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
                 setTextColor(getColor(R.color.ink))
                 layoutParams = LinearLayout.LayoutParams(
@@ -540,8 +540,8 @@ open class WebViewActivity : Activity() {
                 background = getDrawable(
                     android.R.drawable.list_selector_background,
                 )
-                setPadding(dp(11), dp(11), dp(11), dp(11))
-                layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
                 setOnClickListener { dismissPopup() }
             })
         }

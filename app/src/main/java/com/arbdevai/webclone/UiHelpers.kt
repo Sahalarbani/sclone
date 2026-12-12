@@ -6,7 +6,6 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.LayoutInflater
 import android.view.View
-import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -23,7 +22,7 @@ object ServiceTile {
      * Tile ikon layanan: logo brand asli di atas tile warna brand sangat
      * muda; ikon simbol putih di atas tile warna brand solid.
      */
-    fun apply(tile: FrameLayout, icon: ImageView, service: Service?, cornerDp: Float = 16f) {
+    fun apply(tile: FrameLayout, icon: ImageView, service: Service?, cornerDp: Float = 14f) {
         val brand = Color.parseColor(service?.colorHex ?: "#64748B")
         val isBrand = service?.isBrandIcon == true
         val density = tile.resources.displayMetrics.density
@@ -108,19 +107,20 @@ object IconDialogs {
         if (destructive) icon.setColorFilter(context.getColor(R.color.danger))
         view.findViewById<TextView>(R.id.confirm_title).text = title
         view.findViewById<TextView>(R.id.confirm_message).text = message
-        val positive = view.findViewById<Button>(R.id.confirm_positive)
-        positive.text = positiveLabel
-        positive.setCompoundDrawablesWithIntrinsicBounds(positiveIconRes, 0, 0, 0)
+        val positive = view.findViewById<View>(R.id.confirm_positive)
+        view.findViewById<TextView>(R.id.confirm_positive_label).text = positiveLabel
+        view.findViewById<ImageView>(R.id.confirm_positive_icon)
+            .setImageResource(positiveIconRes)
         if (destructive) {
             positive.background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = 16f * context.resources.displayMetrics.density
+                cornerRadius = 12f * context.resources.displayMetrics.density
                 setColor(context.getColor(R.color.danger))
             }
         }
         var decided = false
         val dialog = AlertDialog.Builder(context).setView(view).create()
-        view.findViewById<Button>(R.id.confirm_cancel).setOnClickListener {
+        view.findViewById<View>(R.id.confirm_cancel).setOnClickListener {
             decided = true
             dialog.dismiss()
             onCancel?.invoke()

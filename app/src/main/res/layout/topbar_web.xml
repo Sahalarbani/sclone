@@ -1,30 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Top bar web modern, dipakai kedua flavor lewat <include>. -->
+<!-- Top bar web: touch 48, ikon 24, tile 40/24, judul 16 + host 12. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="wrap_content"
-    android:background="@color/surface" android:elevation="4dp"
+    android:background="@color/surface" android:elevation="2dp"
     android:gravity="center_vertical" android:orientation="horizontal"
-    android:paddingStart="8dp" android:paddingEnd="8dp"
-    android:paddingTop="10dp" android:paddingBottom="10dp">
-
+    android:paddingStart="4dp" android:paddingEnd="4dp"
+    android:paddingTop="4dp" android:paddingBottom="4dp">
     <ImageButton
         android:id="@+id/web_back"
-        android:layout_width="44dp" android:layout_height="44dp"
+        android:layout_width="48dp" android:layout_height="48dp"
         android:background="?android:attr/selectableItemBackgroundBorderless"
         android:contentDescription="@string/cd_back"
-        android:padding="11dp" android:src="@drawable/ic_arrow_back"
+        android:padding="12dp" android:src="@drawable/ic_arrow_back"
         android:tint="@color/ink" />
-
     <FrameLayout
         android:id="@+id/web_tile"
-        android:layout_width="44dp" android:layout_height="44dp"
-        android:layout_marginStart="4dp">
+        android:layout_width="40dp" android:layout_height="40dp">
         <ImageView
             android:id="@+id/web_tile_icon"
-            android:layout_width="25dp" android:layout_height="25dp"
+            android:layout_width="24dp" android:layout_height="24dp"
             android:layout_gravity="center" />
     </FrameLayout>
-
     <LinearLayout
         android:layout_width="0dp" android:layout_height="wrap_content"
         android:layout_marginStart="12dp" android:layout_weight="1"
@@ -35,40 +31,41 @@
             android:ellipsize="end" android:maxLines="1" />
         <LinearLayout
             android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginTop="3dp" android:background="@drawable/bg_pill"
-            android:gravity="center_vertical" android:orientation="horizontal"
-            android:paddingStart="8dp" android:paddingEnd="8dp"
-            android:paddingTop="3dp" android:paddingBottom="3dp">
-            <ImageView
-                android:layout_width="12dp" android:layout_height="12dp"
-                android:src="@drawable/ic_layers" android:tint="@color/accent" />
+            android:layout_marginTop="4dp" android:gravity="center_vertical"
+            android:orientation="horizontal">
+            <LinearLayout
+                android:layout_width="wrap_content" android:layout_height="24dp"
+                android:background="@drawable/bg_pill" android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="8dp" android:paddingEnd="8dp">
+                <ImageView android:layout_width="12dp" android:layout_height="12dp"
+                    android:src="@drawable/ic_layers" android:tint="@color/accent" />
+                <TextView
+                    android:id="@+id/web_badge"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp" android:ellipsize="end"
+                    android:maxLines="1" android:textColor="@color/accent"
+                    android:textSize="12sp" android:textStyle="bold" />
+            </LinearLayout>
             <TextView
-                android:id="@+id/web_badge"
+                android:id="@+id/web_host" style="@style/TextCaption"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginStart="4dp" android:ellipsize="end"
-                android:maxLines="1" android:textColor="@color/accent"
-                android:textSize="11sp" android:textStyle="bold" />
+                android:layout_marginStart="8dp" android:ellipsize="end"
+                android:maxLines="1" />
         </LinearLayout>
-        <TextView
-            android:id="@+id/web_host" style="@style/TextCaption"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="3dp" android:ellipsize="end"
-            android:maxLines="1" />
     </LinearLayout>
-
     <ImageButton
         android:id="@+id/web_refresh"
-        android:layout_width="44dp" android:layout_height="44dp"
+        android:layout_width="48dp" android:layout_height="48dp"
         android:background="?android:attr/selectableItemBackgroundBorderless"
         android:contentDescription="@string/menu_reload"
-        android:padding="11dp" android:src="@drawable/ic_refresh"
+        android:padding="12dp" android:src="@drawable/ic_refresh"
         android:tint="@color/ink" />
-
     <ImageButton
         android:id="@+id/web_menu"
-        android:layout_width="44dp" android:layout_height="44dp"
+        android:layout_width="48dp" android:layout_height="48dp"
         android:background="?android:attr/selectableItemBackgroundBorderless"
         android:contentDescription="@string/cd_menu"
-        android:padding="11dp" android:src="@drawable/ic_more_vert"
+        android:padding="12dp" android:src="@drawable/ic_more_vert"
         android:tint="@color/ink" />
 </LinearLayout>

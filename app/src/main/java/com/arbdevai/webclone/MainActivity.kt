@@ -15,7 +15,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
-import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
@@ -65,7 +64,7 @@ class MainActivity : Activity() {
         serviceSearchInput = findViewById(R.id.service_search_input)
         serviceSearchClear = findViewById(R.id.service_search_clear)
 
-        findViewById<Button>(R.id.add_button).setOnClickListener { showServicePicker() }
+        findViewById<View>(R.id.add_button).setOnClickListener { showServicePicker() }
         listView.setOnItemClickListener { _, _, position, _ ->
             openProfile(visibleProfiles[position])
         }
@@ -89,13 +88,13 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.tab_services).setOnClickListener { selectTab(Tab.SERVICES) }
         findViewById<View>(R.id.tab_debug).setOnClickListener { selectTab(Tab.DEBUG) }
 
-        findViewById<Button>(R.id.filter_all).setOnClickListener { setLogFilter(LogFilter.ALL) }
-        findViewById<Button>(R.id.filter_slot).setOnClickListener { setLogFilter(LogFilter.SLOT) }
-        findViewById<Button>(R.id.filter_nav).setOnClickListener { setLogFilter(LogFilter.NAV) }
-        findViewById<Button>(R.id.filter_error).setOnClickListener { setLogFilter(LogFilter.ERROR) }
+        findViewById<View>(R.id.filter_all).setOnClickListener { setLogFilter(LogFilter.ALL) }
+        findViewById<View>(R.id.filter_slot).setOnClickListener { setLogFilter(LogFilter.SLOT) }
+        findViewById<View>(R.id.filter_nav).setOnClickListener { setLogFilter(LogFilter.NAV) }
+        findViewById<View>(R.id.filter_error).setOnClickListener { setLogFilter(LogFilter.ERROR) }
         findViewById<ImageButton>(R.id.debug_refresh).setOnClickListener { refreshDebug() }
-        findViewById<Button>(R.id.debug_copy).setOnClickListener { copyLogs() }
-        findViewById<Button>(R.id.debug_clear).setOnClickListener { confirmClearLogs() }
+        findViewById<View>(R.id.debug_copy).setOnClickListener { copyLogs() }
+        findViewById<View>(R.id.debug_clear).setOnClickListener { confirmClearLogs() }
 
         renderServices()
         selectTab(Tab.PROFILES)
@@ -212,9 +211,9 @@ class MainActivity : Activity() {
         nameInput.setText(service.name)
         urlInput.setText(service.url)
         val dialog = AlertDialog.Builder(this).setView(view).create()
-        view.findViewById<Button>(R.id.add_cancel)
+        view.findViewById<View>(R.id.add_cancel)
             .setOnClickListener { dialog.dismiss() }
-        view.findViewById<Button>(R.id.add_create).setOnClickListener {
+        view.findViewById<View>(R.id.add_create).setOnClickListener {
             dialog.dismiss()
             val name = nameInput.text.toString().trim()
             val url = normalizeUrl(urlInput.text.toString())
@@ -382,20 +381,20 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(20); bottomMargin = dp(12) }
+            ).apply { topMargin = dp(16); bottomMargin = dp(12) }
             addView(ImageView(this@MainActivity).apply {
                 setImageResource(iconRes)
                 setColorFilter(getColor(R.color.accent))
-                layoutParams = LinearLayout.LayoutParams(dp(22), dp(22))
+                layoutParams = LinearLayout.LayoutParams(dp(20), dp(20))
             })
             addView(TextView(this@MainActivity).apply {
                 text = label
-                textSize = 17f
+                textSize = 16f
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
                 setTextColor(getColor(R.color.ink))
                 layoutParams = LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f,
-                ).apply { marginStart = dp(10) }
+                ).apply { marginStart = dp(8) }
             })
             addView(TextView(this@MainActivity).apply {
                 text = count.toString()
@@ -403,7 +402,7 @@ class MainActivity : Activity() {
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
                 setTextColor(getColor(R.color.accent))
                 background = getDrawable(R.drawable.bg_pill)
-                setPadding(dp(10), dp(4), dp(10), dp(4))
+                setPadding(dp(8), dp(4), dp(8), dp(4))
             })
         }
     }
@@ -465,11 +464,12 @@ class MainActivity : Activity() {
         } catch (_: Exception) {
             "?"
         }
-        findViewById<TextView>(R.id.debug_info).text =
-            "Engine: ${EngineInfo.label(this)}\n" +
-                "Aplikasi: ${getString(R.string.app_name)} $version\n" +
-                "Package: $packageName\n" +
-                "Slot terpakai: ${profiles.size}/${ProfileStore.MAX_SLOTS}"
+        findViewById<TextView>(R.id.debug_info_engine).text = EngineInfo.label(this)
+        findViewById<TextView>(R.id.debug_info_app).text =
+            "${getString(R.string.app_name)} $version"
+        findViewById<TextView>(R.id.debug_info_package).text = packageName
+        findViewById<TextView>(R.id.debug_info_slots).text =
+            "${profiles.size}/${ProfileStore.MAX_SLOTS}"
 
         styleFilterChip(R.id.filter_all, logFilter == LogFilter.ALL)
         styleFilterChip(R.id.filter_slot, logFilter == LogFilter.SLOT)
@@ -497,15 +497,15 @@ class MainActivity : Activity() {
         list.visibility = if (empty) View.GONE else View.VISIBLE
     }
 
-    private fun styleFilterChip(buttonId: Int, active: Boolean) {
-        val button = findViewById<Button>(buttonId)
-        button.background = getDrawable(
+    private fun styleFilterChip(chipId: Int, active: Boolean) {
+        // Chip = grup ikon+label terpusat; warnai kedua anaknya.
+        val chip = findViewById<LinearLayout>(chipId)
+        chip.background = getDrawable(
             if (active) R.drawable.bg_chip_active else R.drawable.bg_chip,
         )
         val color = getColor(if (active) R.color.white else R.color.ink_secondary)
-        button.setTextColor(color)
-        button.compoundDrawableTintList =
-            android.content.res.ColorStateList.valueOf(color)
+        (chip.getChildAt(0) as ImageView).setColorFilter(color)
+        (chip.getChildAt(1) as TextView).setTextColor(color)
     }
 
     private fun copyLogs() {
@@ -586,7 +586,6 @@ class MainActivity : Activity() {
                 ?: LayoutInflater.from(context).inflate(R.layout.item_log, parent, false)
             val entry = getItem(position) ?: return view
             val icon = view.findViewById<ImageView>(R.id.log_icon)
-            val circle = view.findViewById<FrameLayout>(R.id.log_icon_circle)
             val categoryView = view.findViewById<TextView>(R.id.log_category)
             val (iconRes, colorRes) = when (entry.category) {
                 AppLog.Category.SLOT -> R.drawable.ic_layers to R.color.accent
@@ -599,13 +598,6 @@ class MainActivity : Activity() {
             }
             icon.setImageResource(iconRes)
             icon.setColorFilter(getColor(colorRes))
-            circle.background = getDrawable(
-                if (entry.category == AppLog.Category.ERROR) {
-                    R.drawable.bg_icon_circle_danger
-                } else {
-                    R.drawable.bg_icon_circle
-                },
-            )
             categoryView.text = entry.category.label
             categoryView.setTextColor(getColor(colorRes))
             view.findViewById<TextView>(R.id.log_time).text = entry.timeText()
