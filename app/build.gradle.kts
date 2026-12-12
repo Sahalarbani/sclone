@@ -28,6 +28,11 @@ android {
         create("gecko") {
             dimension = "engine"
             applicationIdSuffix = ".gecko"
+            // 0.2.1-gecko: fix profil tidak bisa dibuka (nama class slot
+            // dibangun dari packageName flavor). Flavor webview tetap
+            // 0.2.0 / versionCode 2, perilakunya tidak diubah.
+            versionCode = 3
+            versionName = "0.2.1"
             versionNameSuffix = "-gecko"
             // GeckoView arm64 saja supaya APK tidak meledak oleh ABI lain.
             // Konsekuensi: varian ini tidak jalan di HP 32-bit.

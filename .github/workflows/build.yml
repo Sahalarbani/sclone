@@ -22,6 +22,11 @@ jobs:
         with:
           fetch-depth: 1
 
+      # Guard bug 0.2.0-gecko: nama class slot tidak boleh dibangun dari
+      # packageName flavor (applicationIdSuffix .gecko != package class).
+      - name: Verify slot component names (source)
+        run: python3 scripts/verify_slot_components.py
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -46,8 +51,16 @@ jobs:
         run: |
           mkdir -p out
           cp app/build/outputs/apk/webview/debug/app-webview-debug.apk out/Sclone-v0.2.0-debug.apk
-          cp app/build/outputs/apk/gecko/debug/app-gecko-debug.apk out/Sclone-Gecko-v0.2.0-debug.apk
+          cp app/build/outputs/apk/gecko/debug/app-gecko-debug.apk out/Sclone-Gecko-v0.2.1-debug.apk
           ls -la out
+
+      # Guard yang sama di APK hasil build: class slot harus ada di dex
+      # dan terdaftar di manifest, untuk kedua applicationId flavor.
+      - name: Verify slot component names (APKs)
+        run: >-
+          python3 scripts/verify_slot_components.py
+          out/Sclone-v0.2.0-debug.apk
+          out/Sclone-Gecko-v0.2.1-debug.apk
 
       - name: Upload WebView debug APK
         uses: actions/upload-artifact@v4
@@ -61,6 +74,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: sclone-gecko-debug-${{ github.sha }}
-          path: out/Sclone-Gecko-v0.2.0-debug.apk
+          path: out/Sclone-Gecko-v0.2.1-debug.apk
           if-no-files-found: error
           retention-days: 14

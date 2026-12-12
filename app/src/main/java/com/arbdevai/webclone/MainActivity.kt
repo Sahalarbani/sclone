@@ -105,8 +105,17 @@ class MainActivity : Activity() {
     private fun openProfile(profile: Profile) {
         // Launch subclass Activity nyata milik slot ini (bukan alias:
         // android:process di alias diabaikan Android — bug v0.2.0).
-        val component =
-            ComponentName(packageName, "$packageName.WebSlot${profile.slot}Activity")
+        // Nama class HARUS package class eksplisit, bukan packageName:
+        // flavor gecko applicationId-nya com.arbdevai.webclone.gecko,
+        // sedangkan class slot tetap com.arbdevai.webclone.WebSlot<N>Activity.
+        // Memakai "$packageName.WebSlot..." membuat Gecko mencari class
+        // yang tidak ada (bug 0.2.0-gecko, toast Unable to find explicit
+        // activity class). Argumen pertama ComponentName tetap packageName
+        // (applicationId flavor yang terinstall).
+        val component = ComponentName(
+            packageName,
+            "com.arbdevai.webclone.WebSlot${profile.slot}Activity",
+        )
         val intent = Intent().setComponent(component).apply {
             putExtra(WebViewActivity.EXTRA_PROFILE_ID, profile.id)
             putExtra(WebViewActivity.EXTRA_PROFILE_NAME, profile.name)
