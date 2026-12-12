@@ -66,4 +66,8 @@
     <string name="menu_clear_slot_data">Hapus data slot</string>
     <string name="menu_delete_profile">Hapus profil</string>
     <string name="edit_url_warning">URL diubah: session login tetap tersimpan di slot ini, jadi akun/situs bisa tidak nyambung. Kamu mungkin harus login lagi atau akunnya berbeda dari yang diharapkan.</string>
+    <string name="reload_icon">Muat ulang ikon</string>
+    <string name="icon_reloading">Memuat ikon situs…</string>
+    <string name="icon_reloaded">Ikon situs diperbarui.</string>
+    <string name="icon_reload_failed">Ikon situs gagal dimuat, ikon bahasa dipakai.</string>
 </resources>

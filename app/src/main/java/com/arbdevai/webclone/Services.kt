@@ -1,10 +1,13 @@
 package com.arbdevai.webclone
 
 /**
- * Daftar layanan. Ikon brand asli dibundel offline sebagai vector drawable
- * dari Simple Icons (CC0 1.0) untuk layanan yang tersedia di sana; layanan
- * tanpa brand icon di Simple Icons memakai tile warna brand + ikon simbol
- * Material Symbols (Apache-2.0). Rincian + lisensi: docs/ICONS.md.
+ * Daftar layanan. Logo bawaan adalah logo asli berwarna dari situs
+ * resmi tiap layanan (ikon apple-touch/manifest/favicon yang situs itu
+ * sendiri sajikan), dibundel offline sebagai PNG 144px di
+ * `res/drawable-nodpi/`; Muse AI sebagai vector drawable gradasi dari
+ * SVG berlisensi public domain bersumber muse.ai. Logo hanya menandai
+ * layanan tujuan profil (nominatif), bukan endorsement. Sumber persis
+ * per layanan + lisensi: docs/ICONS.md.
  */
 enum class ServiceCategory { AI, SOCIAL, CUSTOM }
 
@@ -12,12 +15,12 @@ data class Service(
     val key: String,
     val name: String,
     val url: String,
-    /** Warna brand/tile, format #RRGGBB. */
+    /** Warna brand, format #RRGGBB (tile simbol fallback). */
     val colorHex: String,
     val letter: String,
-    /** Vector drawable ikon (brand asli atau simbol), dibundel offline. */
+    /** Logo asli berwarna (atau simbol untuk Situs custom). */
     val iconRes: Int,
-    /** true = logo brand asli; false = ikon simbol di tile warna brand. */
+    /** true = logo asli berwarna mengisi tile; false = simbol. */
     val isBrandIcon: Boolean,
     val category: ServiceCategory,
 )
@@ -26,30 +29,24 @@ object Services {
     const val CUSTOM_KEY = "custom"
 
     val AI = listOf(
-        // ChatGPT/OpenAI tidak ada di Simple Icons (404, dihapus dari
-        // katalog) -> tile simbol forum, bukan logo palsu.
-        Service("chatgpt", "ChatGPT", "https://chatgpt.com", "#10A37F", "C",
-            R.drawable.ic_forum, false, ServiceCategory.AI),
+        Service("chatgpt", "ChatGPT", "https://chatgpt.com", "#000000", "C",
+            R.drawable.ic_brand_chatgpt, true, ServiceCategory.AI),
         Service("claude", "Claude", "https://claude.ai", "#D97757", "C",
             R.drawable.ic_brand_claude, true, ServiceCategory.AI),
         Service("gemini", "Gemini", "https://gemini.google.com", "#4285F4", "G",
             R.drawable.ic_brand_gemini, true, ServiceCategory.AI),
-        // Muse AI: tidak ada brand icon di Simple Icons.
-        Service("muse", "Muse AI", "https://muse.ai", "#7C3AED", "M",
-            R.drawable.ic_auto_awesome, false, ServiceCategory.AI),
-        // Flow (Google): tidak ada brand icon tersendiri di Simple Icons.
-        Service("flow", "Flow", "https://flow.google", "#0F9D58", "F",
-            R.drawable.ic_movie, false, ServiceCategory.AI),
+        Service("muse", "Muse AI", "https://muse.ai", "#0064E0", "M",
+            R.drawable.ic_brand_muse, true, ServiceCategory.AI),
+        Service("flow", "Flow", "https://flow.google", "#111111", "F",
+            R.drawable.ic_brand_flow, true, ServiceCategory.AI),
         Service("elevenlabs", "ElevenLabs", "https://elevenlabs.io", "#1F2937", "E",
             R.drawable.ic_brand_elevenlabs, true, ServiceCategory.AI),
         Service("suno", "Suno", "https://suno.com", "#F59E0B", "S",
             R.drawable.ic_brand_suno, true, ServiceCategory.AI),
-        // Manus: tidak ada di Simple Icons (404).
         Service("manus", "Manus", "https://cue.im", "#0EA5E9", "M",
-            R.drawable.ic_smart_toy, false, ServiceCategory.AI),
-        // Dola: tidak ada di Simple Icons (404).
-        Service("dola", "Dola", "https://www.dola.com/", "#EC4899", "D",
-            R.drawable.ic_chat_bubble, false, ServiceCategory.AI),
+            R.drawable.ic_brand_manus, true, ServiceCategory.AI),
+        Service("dola", "Dola", "https://www.dola.com/", "#8B5CF6", "D",
+            R.drawable.ic_brand_dola, true, ServiceCategory.AI),
     )
 
     val SOCIAL = listOf(

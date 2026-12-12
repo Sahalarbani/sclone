@@ -367,10 +367,11 @@ class MainActivity : Activity() {
         slotId: Int,
         menuId: Int,
     ) {
-        ServiceTile.apply(
+        ServiceTile.applyProfile(
             card.findViewById(tileId),
             card.findViewById(tileIconId),
             Services.byKey(profile.serviceKey),
+            customIconFor(profile),
         )
         card.findViewById<TextView>(nameId).text = profile.name
         card.findViewById<TextView>(domainId).text = domainOf(profile.url)
@@ -383,6 +384,14 @@ class MainActivity : Activity() {
             true
         }
     }
+
+    /** Ikon cache situs profil custom, atau null (fallback simbol). */
+    private fun customIconFor(profile: Profile) =
+        if (profile.serviceKey == Services.CUSTOM_KEY) {
+            CustomIcons.load(this, profile.id)
+        } else {
+            null
+        }
 
     private fun showServicePicker() {
         val view = LayoutInflater.from(this)
@@ -443,6 +452,12 @@ class MainActivity : Activity() {
                     this, "Profil dibuat (slot ${profile.slot})", Toast.LENGTH_SHORT,
                 ).show()
                 refresh()
+                // Profil custom: ambil ikon dari situsnya sendiri di
+                // background; kartu diperbarui sesudah ikon siap.
+                // Gagal ambil ikon tidak menggagalkan profil.
+                if (service.key == Services.CUSTOM_KEY) {
+                    CustomIcons.fetchAsync(this, profile) { refresh() }
+                }
             }
         }
         dialog.show()
@@ -513,11 +528,39 @@ class MainActivity : Activity() {
         val service = Services.byKey(profile.serviceKey)
         val view = LayoutInflater.from(this)
             .inflate(R.layout.dialog_edit_profile, null)
-        ServiceTile.apply(
+        ServiceTile.applyProfile(
             view.findViewById(R.id.edit_tile),
             view.findViewById(R.id.edit_tile_icon),
             service,
+            customIconFor(profile),
         )
+        // Muat ulang ikon hanya untuk profil custom, memakai URL
+        // tersimpan (URL yang sedang diedit baru berlaku sesudah
+        // disimpan, dan saat itu ikon dimuat ulang otomatis).
+        val reloadIcon = view.findViewById<View>(R.id.edit_reload_icon)
+        if (profile.serviceKey == Services.CUSTOM_KEY) {
+            reloadIcon.visibility = View.VISIBLE
+            reloadIcon.setOnClickListener {
+                Toast.makeText(
+                    this, R.string.icon_reloading, Toast.LENGTH_SHORT,
+                ).show()
+                CustomIcons.fetchAsync(this, profile) { ok ->
+                    ServiceTile.applyProfile(
+                        view.findViewById(R.id.edit_tile),
+                        view.findViewById(R.id.edit_tile_icon),
+                        service,
+                        customIconFor(profile),
+                    )
+                    Toast.makeText(
+                        this,
+                        if (ok) R.string.icon_reloaded
+                        else R.string.icon_reload_failed,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    refresh()
+                }
+            }
+        }
         view.findViewById<TextView>(R.id.edit_domain).text = domainOf(profile.url)
         view.findViewById<TextView>(R.id.edit_locked_info).text =
             "Layanan terkunci: ${service?.name ?: profile.serviceKey} " +
@@ -569,6 +612,16 @@ class MainActivity : Activity() {
                         this, "Profil disimpan.", Toast.LENGTH_SHORT,
                     ).show()
                     refresh()
+                    // URL custom berubah: ikon lama dibuang supaya
+                    // tidak menyesatkan, lalu ikon URL baru dimuat;
+                    // sampai berhasil tampil fallback ikon bahasa.
+                    if (urlChanged &&
+                        updated.serviceKey == Services.CUSTOM_KEY
+                    ) {
+                        CustomIcons.delete(this, updated.id)
+                        refresh()
+                        CustomIcons.fetchAsync(this, updated) { refresh() }
+                    }
                 }
             }
             if (urlChanged) {
@@ -652,6 +705,13 @@ class MainActivity : Activity() {
                         "disalin, silakan login sendiri di profil salinan.",
                     Toast.LENGTH_LONG,
                 ).show()
+                // Duplikat custom: file cache ikon disalin (URL sama
+                // persis); bila belum ada cache, ambil dari situsnya.
+                if (copy.serviceKey == Services.CUSTOM_KEY &&
+                    !CustomIcons.copy(this, profile.id, copy.id)
+                ) {
+                    CustomIcons.fetchAsync(this, copy) { refresh() }
+                }
                 refresh()
             }
         }
@@ -769,6 +829,7 @@ class MainActivity : Activity() {
                 return@showConfirm
             }
             val cleaned = SlotData.deleteSlotData(this, slot)
+            CustomIcons.delete(this, profile.id)
             AppLog.log(
                 this, AppLog.Category.PROFIL,
                 "Profil dihapus: ${profile.name} slot $slot " +

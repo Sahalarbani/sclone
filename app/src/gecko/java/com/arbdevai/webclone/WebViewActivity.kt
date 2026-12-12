@@ -108,10 +108,18 @@ open class WebViewActivity : Activity() {
         ) ?: Services.ALL.firstOrNull {
             AppLog.hostOnly(it.url) == AppLog.hostOnly(homeUrl)
         }
-        ServiceTile.apply(
+        // Top bar: logo asli berwarna; profil custom memakai ikon
+        // cache situsnya bila sudah termuat.
+        val profileId = intent.getStringExtra(EXTRA_PROFILE_ID)
+        ServiceTile.applyProfile(
             findViewById<FrameLayout>(R.id.web_tile),
             findViewById<ImageView>(R.id.web_tile_icon),
             service,
+            if (service?.key == Services.CUSTOM_KEY && profileId != null) {
+                CustomIcons.load(this, profileId)
+            } else {
+                null
+            },
             cornerDp = 14f,
         )
         titleView.text = profileName

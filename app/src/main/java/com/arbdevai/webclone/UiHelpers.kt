@@ -2,8 +2,11 @@ package com.arbdevai.webclone
 
 import android.app.AlertDialog
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.drawable.GradientDrawable
+import android.view.ViewOutlineProvider
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
@@ -21,32 +24,101 @@ import android.widget.TextView
 object ServiceTile {
 
     /**
-     * Tile ikon layanan: logo brand asli di atas tile warna brand sangat
-     * muda; ikon simbol putih di atas tile warna brand solid.
+     * Tile ikon layanan. Logo asli berwarna (dan ikon situs custom)
+     * mengisi penuh tile di atas latar putih berborder sangat muda,
+     * ter-clip radius tile, supaya warna/gradasi aslinya terbaca dan
+     * tidak tenggelam di tile warna brand. Ikon simbol fallback tetap
+     * putih 28dp di atas tile warna brand solid.
      */
     fun apply(tile: FrameLayout, icon: ImageView, service: Service?, cornerDp: Float = 14f) {
-        val brand = Color.parseColor(service?.colorHex ?: "#64748B")
-        val isBrand = service?.isBrandIcon == true
+        if (service?.isBrandIcon == true) {
+            applyFullBleed(tile, icon, cornerDp)
+            icon.setImageResource(service.iconRes)
+        } else {
+            applySymbol(tile, icon, service, cornerDp)
+            icon.setImageResource(service?.iconRes ?: R.drawable.ic_language)
+        }
+        icon.contentDescription = service?.name
+    }
+
+    /**
+     * Tile profil: profil custom dengan ikon cache situsnya memakai
+     * ikon itu full-bleed; selain itu sama seperti [apply].
+     */
+    fun applyProfile(
+        tile: FrameLayout,
+        icon: ImageView,
+        service: Service?,
+        customIcon: Bitmap?,
+        cornerDp: Float = 14f,
+    ) {
+        if (customIcon != null) {
+            applyFullBleed(tile, icon, cornerDp)
+            icon.setImageBitmap(customIcon)
+            icon.contentDescription = service?.name
+        } else {
+            apply(tile, icon, service, cornerDp)
+        }
+    }
+
+    private fun applyFullBleed(tile: FrameLayout, icon: ImageView, cornerDp: Float) {
         val density = tile.resources.displayMetrics.density
         tile.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = cornerDp * density
-            setColor(if (isBrand) lighten(brand) else brand)
+            setColor(Color.WHITE)
+            setStroke((1 * density).toInt().coerceAtLeast(1), Color.parseColor("#E5E7EB"))
         }
-        icon.setImageResource(service?.iconRes ?: R.drawable.ic_language)
-        if (isBrand) icon.clearColorFilter() else icon.setColorFilter(Color.WHITE)
-        icon.contentDescription = service?.name
+        // Clip isi tile (logo full-bleed) mengikuti radius tile.
+        tile.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                outline.setRoundRect(
+                    0, 0, view.width, view.height, cornerDp * density,
+                )
+            }
+        }
+        tile.clipToOutline = true
+        resizeIcon(tile, icon, tileSizePx(tile))
+        icon.scaleType = ImageView.ScaleType.FIT_CENTER
+        icon.clearColorFilter()
     }
 
-    /** Campur warna brand dengan putih (tile muda untuk logo asli). */
-    fun lighten(color: Int): Int {
-        val ratio = 0.88f
-        fun mix(channel: Int) = (channel + (255 - channel) * ratio).toInt()
-        return Color.rgb(
-            mix(Color.red(color)),
-            mix(Color.green(color)),
-            mix(Color.blue(color)),
-        )
+    private fun applySymbol(
+        tile: FrameLayout,
+        icon: ImageView,
+        service: Service?,
+        cornerDp: Float,
+    ) {
+        val brand = Color.parseColor(service?.colorHex ?: "#64748B")
+        val density = tile.resources.displayMetrics.density
+        tile.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = cornerDp * density
+            setColor(brand)
+        }
+        tile.clipToOutline = false
+        // Simbol 28dp di tile 48dp (24dp di tile top bar 40dp).
+        resizeIcon(tile, icon, tileSizePx(tile) * 28 / 48)
+        icon.scaleType = ImageView.ScaleType.FIT_CENTER
+        icon.setColorFilter(Color.WHITE)
+    }
+
+    private fun tileSizePx(tile: FrameLayout): Int {
+        val size = tile.layoutParams?.width ?: 0
+        return if (size > 0) {
+            size
+        } else {
+            (48 * tile.resources.displayMetrics.density).toInt()
+        }
+    }
+
+    private fun resizeIcon(tile: FrameLayout, icon: ImageView, sizePx: Int) {
+        val params = icon.layoutParams as? FrameLayout.LayoutParams
+            ?: FrameLayout.LayoutParams(sizePx, sizePx)
+        params.width = sizePx
+        params.height = sizePx
+        params.gravity = Gravity.CENTER
+        icon.layoutParams = params
     }
 }
 
