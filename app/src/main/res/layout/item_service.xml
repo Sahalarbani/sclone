@@ -17,11 +17,11 @@
         android:layout_marginStart="14dp" android:layout_weight="1"
         android:orientation="vertical">
         <TextView
-            android:id="@+id/service_name" style="@style/Text.CardTitle"
+            android:id="@+id/service_name" style="@style/TextCardTitle"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:maxLines="1" />
         <TextView
-            android:id="@+id/service_domain" style="@style/Text.Caption"
+            android:id="@+id/service_domain" style="@style/TextCaption"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="1dp" android:maxLines="1" />
     </LinearLayout>

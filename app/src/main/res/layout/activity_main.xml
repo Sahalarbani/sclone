@@ -22,10 +22,10 @@
                 android:layout_width="0dp" android:layout_height="wrap_content"
                 android:layout_marginStart="14dp" android:layout_weight="1"
                 android:orientation="vertical">
-                <TextView style="@style/Text.Title"
+                <TextView style="@style/TextTitle"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:text="@string/app_name" />
-                <TextView style="@style/Text.Subtitle"
+                <TextView style="@style/TextSubtitle"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:layout_marginTop="2dp" android:text="@string/main_subtitle" />
             </LinearLayout>
@@ -97,12 +97,12 @@
                         android:src="@drawable/ic_person_add" android:tint="@color/accent" />
                 </FrameLayout>
                 <TextView
-                    android:id="@+id/empty_title" style="@style/Text.Section"
+                    android:id="@+id/empty_title" style="@style/TextSection"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:layout_marginTop="18dp" android:gravity="center"
                     android:text="@string/main_empty_title" />
                 <TextView
-                    android:id="@+id/empty_desc" style="@style/Text.Body"
+                    android:id="@+id/empty_desc" style="@style/TextBody"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:layout_marginTop="6dp" android:gravity="center"
                     android:text="@string/main_empty" />
@@ -135,11 +135,11 @@
                 android:layout_gravity="center"
                 android:src="@drawable/ic_grid_view" android:tint="@color/accent" />
         </FrameLayout>
-        <TextView style="@style/Text.Section"
+        <TextView style="@style/TextSection"
             android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginTop="20dp" android:gravity="center"
             android:text="@string/services_placeholder_title" />
-        <TextView style="@style/Text.Body"
+        <TextView style="@style/TextBody"
             android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginTop="8dp" android:gravity="center"
             android:lineSpacingMultiplier="1.3"
@@ -165,7 +165,7 @@
                     android:layout_gravity="center"
                     android:src="@drawable/ic_bug_report" android:tint="@color/accent" />
             </FrameLayout>
-            <TextView style="@style/Text.Title"
+            <TextView style="@style/TextTitle"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginStart="14dp" android:text="@string/tab_debug" />
         </LinearLayout>
@@ -179,16 +179,16 @@
                 <ImageView
                     android:layout_width="22dp" android:layout_height="22dp"
                     android:src="@drawable/ic_info" android:tint="@color/accent" />
-                <TextView style="@style/Text.CardTitle"
+                <TextView style="@style/TextCardTitle"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:layout_marginStart="10dp"
                     android:text="@string/debug_placeholder_title" />
             </LinearLayout>
             <TextView
-                android:id="@+id/debug_info" style="@style/Text.Body"
+                android:id="@+id/debug_info" style="@style/TextBody"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="12dp" android:lineSpacingMultiplier="1.35" />
-            <TextView style="@style/Text.Caption"
+            <TextView style="@style/TextCaption"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
                 android:text="@string/debug_placeholder" />
@@ -219,7 +219,7 @@
                         android:src="@drawable/ic_person" />
                 </LinearLayout>
                 <TextView
-                    android:id="@+id/tab_profiles_label" style="@style/Text.TabLabel"
+                    android:id="@+id/tab_profiles_label" style="@style/TextTabLabel"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:layout_marginTop="2dp" android:text="@string/tab_profiles" />
             </LinearLayout>
@@ -240,7 +240,7 @@
                         android:src="@drawable/ic_grid_view" />
                 </LinearLayout>
                 <TextView
-                    android:id="@+id/tab_services_label" style="@style/Text.TabLabel"
+                    android:id="@+id/tab_services_label" style="@style/TextTabLabel"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:layout_marginTop="2dp" android:text="@string/tab_services" />
             </LinearLayout>
@@ -261,7 +261,7 @@
                         android:src="@drawable/ic_bug_report" />
                 </LinearLayout>
                 <TextView
-                    android:id="@+id/tab_debug_label" style="@style/Text.TabLabel"
+                    android:id="@+id/tab_debug_label" style="@style/TextTabLabel"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:layout_marginTop="2dp" android:text="@string/tab_debug" />
             </LinearLayout>

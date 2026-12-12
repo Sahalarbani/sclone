@@ -19,11 +19,11 @@
         android:layout_marginStart="14dp" android:layout_weight="1"
         android:orientation="vertical">
         <TextView
-            android:id="@+id/profile_name" style="@style/Text.CardTitle"
+            android:id="@+id/profile_name" style="@style/TextCardTitle"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:ellipsize="end" android:maxLines="1" />
         <TextView
-            android:id="@+id/profile_domain" style="@style/Text.Body"
+            android:id="@+id/profile_domain" style="@style/TextBody"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="2dp" android:ellipsize="end" android:maxLines="1" />
         <LinearLayout
@@ -33,7 +33,7 @@
             <View
                 android:layout_width="8dp" android:layout_height="8dp"
                 android:background="@drawable/ic_dot_success" />
-            <TextView style="@style/Text.Caption"
+            <TextView style="@style/TextCaption"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginStart="6dp" android:text="@string/profile_ready" />
         </LinearLayout>
