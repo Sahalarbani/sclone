@@ -50,6 +50,8 @@
     <string name="cd_open_profile">Buka profil</string>
     <string name="cd_back">Kembali</string>
     <string name="cd_menu">Menu profil</string>
+    <string name="cd_view_grid">Tampilan grid</string>
+    <string name="cd_view_list">Tampilan daftar</string>
     <string name="cd_refresh_log">Muat ulang log</string>
     <string name="menu_open_browser">Buka di browser</string>
     <string name="menu_copy_url">Salin URL (tanpa query)</string>

@@ -30,18 +30,49 @@
         </LinearLayout>
 
         <LinearLayout
-            android:id="@+id/slot_chip"
-            android:layout_width="wrap_content" android:layout_height="32dp"
-            android:layout_marginTop="12dp" android:background="@drawable/bg_pill"
-            android:gravity="center_vertical" android:orientation="horizontal"
-            android:paddingStart="12dp" android:paddingEnd="12dp">
-            <ImageView android:layout_width="16dp" android:layout_height="16dp"
-                android:src="@drawable/ic_layers" android:tint="@color/accent" />
-            <TextView
-                android:id="@+id/slot_chip_text"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginStart="8dp" android:textColor="@color/accent"
-                android:textSize="12sp" android:textStyle="bold" />
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="12dp" android:gravity="center_vertical"
+            android:orientation="horizontal">
+            <LinearLayout
+                android:id="@+id/slot_chip"
+                android:layout_width="wrap_content" android:layout_height="32dp"
+                android:background="@drawable/bg_pill"
+                android:gravity="center_vertical" android:orientation="horizontal"
+                android:paddingStart="12dp" android:paddingEnd="12dp">
+                <ImageView android:layout_width="16dp" android:layout_height="16dp"
+                    android:src="@drawable/ic_layers" android:tint="@color/accent" />
+                <TextView
+                    android:id="@+id/slot_chip_text"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp" android:textColor="@color/accent"
+                    android:textSize="12sp" android:textStyle="bold" />
+            </LinearLayout>
+            <View
+                android:layout_width="0dp" android:layout_height="1dp"
+                android:layout_weight="1" />
+            <!-- Toggle tampilan profil grid/daftar: dua tombol ikon
+                 48dp, yang aktif berlatar pill aksen. Pilihan
+                 persisten di SharedPreferences (MainActivity). -->
+            <LinearLayout
+                android:layout_width="wrap_content" android:layout_height="56dp"
+                android:background="@drawable/bg_card"
+                android:gravity="center_vertical" android:orientation="horizontal"
+                android:padding="4dp">
+                <ImageButton
+                    android:id="@+id/profile_view_grid"
+                    android:layout_width="48dp" android:layout_height="48dp"
+                    android:background="?android:attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/cd_view_grid"
+                    android:padding="12dp" android:src="@drawable/ic_grid_view"
+                    android:tint="@color/accent" />
+                <ImageButton
+                    android:id="@+id/profile_view_list"
+                    android:layout_width="48dp" android:layout_height="48dp"
+                    android:background="?android:attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/cd_view_list"
+                    android:padding="12dp" android:src="@drawable/ic_list"
+                    android:tint="@color/ink_secondary" />
+            </LinearLayout>
         </LinearLayout>
 
         <LinearLayout
@@ -70,13 +101,19 @@
 
         <FrameLayout
             android:layout_width="match_parent" android:layout_height="0dp"
-            android:layout_marginTop="12dp" android:layout_weight="1">
-            <ListView
-                android:id="@+id/profile_list"
+            android:layout_marginTop="4dp" android:layout_weight="1">
+            <!-- Section AI/Sosial/Custom dibangun di MainActivity
+                 (renderProfiles), pola sama dengan tab Layanan.
+                 Kategori kosong tidak dibuat sama sekali. -->
+            <ScrollView
+                android:id="@+id/profile_scroll"
                 android:layout_width="match_parent" android:layout_height="match_parent"
-                android:clipToPadding="false" android:divider="@android:color/transparent"
-                android:dividerHeight="12dp" android:paddingBottom="4dp"
-                android:scrollbars="none" />
+                android:scrollbars="none">
+                <LinearLayout
+                    android:id="@+id/profiles_container"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="vertical" android:paddingBottom="4dp" />
+            </ScrollView>
             <LinearLayout
                 android:id="@+id/empty_view"
                 android:layout_width="match_parent" android:layout_height="match_parent"

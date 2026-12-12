@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kartu profil mode grid 2 kolom (Bagian 2): tile brand 48/28,
+     nama maks 2 baris (minLines 2 supaya tinggi kartu seragam),
+     domain kecil, badge Slot N, titik tiga 48dp membuka menu yang
+     sama dengan tekan lama. Ketuk kartu membuka profil. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="0dp" android:layout_height="wrap_content"
+    android:layout_weight="1" android:background="@drawable/bg_card"
+    android:clickable="true" android:focusable="true"
+    android:orientation="vertical" android:padding="12dp">
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center_vertical" android:orientation="horizontal">
+        <FrameLayout
+            android:id="@+id/grid_profile_tile"
+            android:layout_width="48dp" android:layout_height="48dp">
+            <ImageView
+                android:id="@+id/grid_profile_tile_icon"
+                android:layout_width="28dp" android:layout_height="28dp"
+                android:layout_gravity="center" />
+        </FrameLayout>
+        <View
+            android:layout_width="0dp" android:layout_height="1dp"
+            android:layout_weight="1" />
+        <ImageButton
+            android:id="@+id/grid_profile_menu"
+            android:layout_width="48dp" android:layout_height="48dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/cd_menu"
+            android:padding="14dp" android:src="@drawable/ic_more_vert"
+            android:tint="@color/ink_secondary" />
+    </LinearLayout>
+    <TextView
+        android:id="@+id/grid_profile_name"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="12dp" android:ellipsize="end"
+        android:maxLines="2" android:minLines="2"
+        android:textColor="@color/ink" android:textSize="14sp"
+        android:textStyle="bold" />
+    <TextView
+        android:id="@+id/grid_profile_domain" style="@style/TextCaption"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" android:ellipsize="end"
+        android:maxLines="1" />
+    <LinearLayout
+        android:layout_width="wrap_content" android:layout_height="28dp"
+        android:layout_marginTop="12dp" android:background="@drawable/bg_pill"
+        android:gravity="center_vertical" android:orientation="horizontal"
+        android:paddingStart="8dp" android:paddingEnd="8dp">
+        <ImageView android:layout_width="16dp" android:layout_height="16dp"
+            android:src="@drawable/ic_layers" android:tint="@color/accent" />
+        <TextView
+            android:id="@+id/grid_profile_slot"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="4dp" android:textColor="@color/accent"
+            android:textSize="12sp" android:textStyle="bold" />
+    </LinearLayout>
+</LinearLayout>

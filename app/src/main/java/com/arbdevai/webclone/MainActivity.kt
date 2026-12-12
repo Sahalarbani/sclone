@@ -40,8 +40,9 @@ class MainActivity : Activity() {
 
     private enum class LogFilter { ALL, SLOT, NAV, ERROR }
 
+    private enum class ProfileViewMode { GRID, LIST }
+
     private lateinit var store: ProfileStore
-    private lateinit var listView: ListView
     private lateinit var emptyView: View
     private lateinit var searchInput: EditText
     private lateinit var searchClear: ImageButton
@@ -49,32 +50,46 @@ class MainActivity : Activity() {
     private lateinit var serviceSearchClear: ImageButton
     private var profiles: List<Profile> = emptyList()
     private var visibleProfiles: List<Profile> = emptyList()
+    // Bawaan grid 2 kolom; pilihan user persisten (lihat onCreate).
+    private var profileViewMode = ProfileViewMode.GRID
     private var currentTab = Tab.PROFILES
     private var logFilter = LogFilter.ALL
     private var visibleLogs: List<AppLog.Entry> = emptyList()
+
+    companion object {
+        private const val UI_PREFS = "webclone_ui"
+        private const val KEY_PROFILE_VIEW_MODE = "profile_view_mode"
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         store = ProfileStore(this)
-        listView = findViewById(R.id.profile_list)
         emptyView = findViewById(R.id.empty_view)
+        profileViewMode = if (
+            getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
+                .getString(KEY_PROFILE_VIEW_MODE, null) ==
+                ProfileViewMode.LIST.name
+        ) {
+            ProfileViewMode.LIST
+        } else {
+            ProfileViewMode.GRID
+        }
+        styleProfileViewToggle()
+        findViewById<ImageButton>(R.id.profile_view_grid)
+            .setOnClickListener { setProfileViewMode(ProfileViewMode.GRID) }
+        findViewById<ImageButton>(R.id.profile_view_list)
+            .setOnClickListener { setProfileViewMode(ProfileViewMode.LIST) }
         searchInput = findViewById(R.id.search_input)
         searchClear = findViewById(R.id.search_clear)
         serviceSearchInput = findViewById(R.id.service_search_input)
         serviceSearchClear = findViewById(R.id.service_search_clear)
 
         findViewById<View>(R.id.add_button).setOnClickListener { showServicePicker() }
-        listView.setOnItemClickListener { _, _, position, _ ->
-            openProfile(visibleProfiles[position])
-        }
-        // Tekan lama membuka menu bawah profil — TIDAK langsung hapus
-        // (berbahaya: salah tekan = profil hilang). Hapus hanya lewat
-        // menu + konfirmasi.
-        listView.setOnItemLongClickListener { _, _, position, _ ->
-            showProfileMenu(visibleProfiles[position])
-            true
-        }
+        // Ketuk kartu profil membuka profil; tekan lama membuka menu
+        // bawah profil — TIDAK langsung hapus (berbahaya: salah tekan
+        // = profil hilang). Hapus hanya lewat menu + konfirmasi.
+        // Listener dipasang per kartu di bindProfileCard().
         searchInput.addTextChangedListener(simpleWatcher { text ->
             searchClear.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
             applyFilter()
@@ -166,10 +181,11 @@ class MainActivity : Activity() {
                     domainOf(profile.url).lowercase().contains(query)
             }
         }
-        listView.adapter = ProfileAdapter(visibleProfiles)
+        renderProfiles()
         val empty = visibleProfiles.isEmpty()
         emptyView.visibility = if (empty) View.VISIBLE else View.GONE
-        listView.visibility = if (empty) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.profile_scroll).visibility =
+            if (empty) View.GONE else View.VISIBLE
         if (empty) {
             val searching = query.isNotEmpty()
             findViewById<ImageView>(R.id.empty_icon).setImageResource(
@@ -181,6 +197,190 @@ class MainActivity : Activity() {
             findViewById<TextView>(R.id.empty_desc).setText(
                 if (searching) R.string.main_no_result else R.string.main_empty,
             )
+        }
+    }
+
+    /**
+     * Ganti tampilan grid/daftar: persisten + tercatat di log Debug
+     * (kategori SISTEM, tanpa data profil/pencarian apa pun).
+     */
+    private fun setProfileViewMode(mode: ProfileViewMode) {
+        if (mode == profileViewMode) return
+        profileViewMode = mode
+        getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_PROFILE_VIEW_MODE, mode.name).apply()
+        AppLog.log(
+            this, AppLog.Category.SISTEM,
+            "Tampilan profil diubah ke " +
+                if (mode == ProfileViewMode.GRID) "grid" else "daftar",
+        )
+        styleProfileViewToggle()
+        renderProfiles()
+    }
+
+    private fun styleProfileViewToggle() {
+        val grid = findViewById<ImageButton>(R.id.profile_view_grid)
+        val list = findViewById<ImageButton>(R.id.profile_view_list)
+        val gridActive = profileViewMode == ProfileViewMode.GRID
+        grid.background = if (gridActive) {
+            getDrawable(R.drawable.bg_tab_active)
+        } else {
+            null
+        }
+        list.background = if (gridActive) {
+            null
+        } else {
+            getDrawable(R.drawable.bg_tab_active)
+        }
+        grid.setColorFilter(
+            getColor(if (gridActive) R.color.accent else R.color.ink_secondary),
+        )
+        list.setColorFilter(
+            getColor(if (gridActive) R.color.ink_secondary else R.color.accent),
+        )
+    }
+
+    /**
+     * Halaman Profil per section AI / Sosial / Custom (header berikon
+     * + jumlah, pola sama tab Layanan). Kategori kosong — termasuk
+     * kosong karena filter pencarian — tidak dibuat sama sekali.
+     * Urutan dalam kategori: lastOpenedAt terbaru dulu, lalu nama,
+     * lalu slot. ServiceKey tak dikenal masuk Custom supaya profil
+     * tidak pernah hilang dari tampilan.
+     */
+    private fun renderProfiles() {
+        val container = findViewById<LinearLayout>(R.id.profiles_container)
+        container.removeAllViews()
+        val sections = listOf(
+            Triple(
+                ServiceCategory.AI, getString(R.string.category_ai),
+                R.drawable.ic_smart_toy,
+            ),
+            Triple(
+                ServiceCategory.SOCIAL, getString(R.string.category_social),
+                R.drawable.ic_group,
+            ),
+            Triple(
+                ServiceCategory.CUSTOM, getString(R.string.category_custom),
+                R.drawable.ic_language,
+            ),
+        )
+        for ((category, label, iconRes) in sections) {
+            val items = visibleProfiles
+                .filter {
+                    (Services.byKey(it.serviceKey)?.category
+                        ?: ServiceCategory.CUSTOM) == category
+                }
+                .sortedWith(
+                    compareByDescending<Profile> { it.lastOpenedAt }
+                        .thenBy { it.name.lowercase() }
+                        .thenBy { it.slot },
+                )
+            if (items.isEmpty()) continue
+            container.addView(categoryHeader(label, iconRes, items.size))
+            if (profileViewMode == ProfileViewMode.GRID) {
+                for (row in items.chunked(2)) {
+                    container.addView(profileGridRow(row))
+                }
+            } else {
+                for (profile in items) {
+                    container.addView(profileListCard(profile))
+                }
+            }
+        }
+    }
+
+    private fun profileGridRow(row: List<Profile>): View {
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = dp(12) }
+        }
+        for (index in 0 until 2) {
+            if (index > 0) {
+                layout.addView(View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(dp(12), 1)
+                })
+            }
+            val profile = row.getOrNull(index)
+            if (profile == null) {
+                layout.addView(View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f,
+                    )
+                })
+            } else {
+                val cell = LayoutInflater.from(this)
+                    .inflate(R.layout.item_profile_grid, layout, false)
+                bindProfileCard(
+                    cell, profile,
+                    tileId = R.id.grid_profile_tile,
+                    tileIconId = R.id.grid_profile_tile_icon,
+                    nameId = R.id.grid_profile_name,
+                    domainId = R.id.grid_profile_domain,
+                    slotId = R.id.grid_profile_slot,
+                    menuId = R.id.grid_profile_menu,
+                )
+                layout.addView(cell)
+            }
+        }
+        return layout
+    }
+
+    private fun profileListCard(profile: Profile): View {
+        val density = resources.displayMetrics.density
+        val card = LayoutInflater.from(this)
+            .inflate(R.layout.item_profile, null, false)
+        card.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply { bottomMargin = (12 * density).toInt() }
+        bindProfileCard(
+            card, profile,
+            tileId = R.id.tile,
+            tileIconId = R.id.tile_icon,
+            nameId = R.id.profile_name,
+            domainId = R.id.profile_domain,
+            slotId = R.id.profile_slot,
+            menuId = R.id.profile_menu,
+        )
+        return card
+    }
+
+    /**
+     * Isi kartu profil (grid maupun daftar): ketuk membuka profil,
+     * tekan lama dan titik tiga membuka menu Bagian 1 yang sama.
+     * Klik titik tiga tidak ikut membuka profil (tombol mengonsumsi
+     * sentuhannya sendiri).
+     */
+    private fun bindProfileCard(
+        card: View,
+        profile: Profile,
+        tileId: Int,
+        tileIconId: Int,
+        nameId: Int,
+        domainId: Int,
+        slotId: Int,
+        menuId: Int,
+    ) {
+        ServiceTile.apply(
+            card.findViewById(tileId),
+            card.findViewById(tileIconId),
+            Services.byKey(profile.serviceKey),
+        )
+        card.findViewById<TextView>(nameId).text = profile.name
+        card.findViewById<TextView>(domainId).text = domainOf(profile.url)
+        card.findViewById<TextView>(slotId).text = "Slot ${profile.slot}"
+        card.findViewById<ImageButton>(menuId)
+            .setOnClickListener { showProfileMenu(profile) }
+        card.setOnClickListener { openProfile(profile) }
+        card.setOnLongClickListener {
+            showProfileMenu(profile)
+            true
         }
     }
 
@@ -534,6 +734,10 @@ class MainActivity : Activity() {
         }
         try {
             startActivity(intent)
+            // Catat waktu buka untuk urutan tampil (terbaru dulu);
+            // hanya sesudah launch berhasil. onResume me-refresh
+            // daftar sehingga urutan baru terlihat saat kembali.
+            store.markOpened(profile.id)
         } catch (e: Exception) {
             AppLog.log(
                 this, AppLog.Category.ERROR,
@@ -795,31 +999,6 @@ class MainActivity : Activity() {
         } catch (_: Exception) {
             url
         }
-
-    private inner class ProfileAdapter(items: List<Profile>) :
-        ArrayAdapter<Profile>(this, 0, items) {
-
-        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-            val view = convertView
-                ?: LayoutInflater.from(context).inflate(R.layout.item_profile, parent, false)
-            val profile = getItem(position) ?: return view
-            val service = Services.byKey(profile.serviceKey)
-            ServiceTile.apply(
-                view.findViewById(R.id.tile),
-                view.findViewById(R.id.tile_icon),
-                service,
-            )
-            view.findViewById<TextView>(R.id.profile_name).text = profile.name
-            view.findViewById<TextView>(R.id.profile_domain).text = domainOf(profile.url)
-            view.findViewById<TextView>(R.id.profile_slot).text = "Slot ${profile.slot}"
-            // Titik tiga membuka menu yang sama dengan tekan lama;
-            // kliknya tidak ikut membuka profil (tombol mengonsumsi
-            // sentuhannya sendiri, bukan item list).
-            view.findViewById<ImageButton>(R.id.profile_menu)
-                .setOnClickListener { showProfileMenu(profile) }
-            return view
-        }
-    }
 
     private inner class ServiceAdapter(items: List<Service>) :
         ArrayAdapter<Service>(this, 0, items) {

@@ -21,6 +21,12 @@ data class Profile(
     val serviceKey: String,
     val url: String,
     val slot: Int,
+    /**
+     * Epoch millis terakhir profil dibuka; 0 = belum pernah dibuka
+     * (termasuk profil lama dari JSON sebelum field ini ada).
+     * Dipakai urutan tampil dalam kategori: terbaru dulu.
+     */
+    val lastOpenedAt: Long = 0L,
 )
 
 class ProfileStore(context: Context) {
@@ -49,6 +55,10 @@ class ProfileStore(context: Context) {
                         serviceKey = o.optString("serviceKey"),
                         url = o.optString("url"),
                         slot = slot,
+                        // JSON lama tanpa field ini -> 0 (migrasi aman,
+                        // profil lama tetap terbaca apa adanya).
+                        lastOpenedAt = o.optLong("lastOpenedAt", 0L)
+                            .coerceAtLeast(0L),
                     ),
                 )
             }
@@ -74,6 +84,9 @@ class ProfileStore(context: Context) {
             serviceKey = serviceKey,
             url = url.trim(),
             slot = freeSlot,
+            // Profil baru / duplikat mulai 0: belum pernah dibuka,
+            // tidak mewarisi lastOpenedAt profil asal duplikat.
+            lastOpenedAt = 0L,
         )
         save(existing + profile)
         return profile
@@ -83,7 +96,8 @@ class ProfileStore(context: Context) {
      * Ubah nama + URL profil yang sudah ada. Slot dan serviceKey TIDAK
      * berubah (session login tetap di slot yang sama), format JSON sama
      * persis dengan [add] sehingga profil lama tetap terbaca.
-     * Nama kosong mempertahankan nama lama.
+     * Nama kosong mempertahankan nama lama. lastOpenedAt TIDAK
+     * direset (copy() mempertahankannya): edit bukan membuka profil.
      * @return profil sesudah diubah, atau null kalau profil tidak ada.
      */
     fun update(id: String, name: String, url: String): Profile? {
@@ -95,6 +109,20 @@ class ProfileStore(context: Context) {
         )
         save(existing.map { if (it.id == id) updated else it })
         return updated
+    }
+
+    /**
+     * Catat profil baru saja dibuka (untuk urutan tampil terbaru
+     * dulu). Hanya field itu yang berubah; field lain dipertahankan.
+     * @return true kalau profil ada dan tercatat.
+     */
+    fun markOpened(id: String, nowMillis: Long = System.currentTimeMillis()): Boolean {
+        val existing = list()
+        if (existing.none { it.id == id }) return false
+        save(existing.map {
+            if (it.id == id) it.copy(lastOpenedAt = nowMillis.coerceAtLeast(0L)) else it
+        })
+        return true
     }
 
     /**
@@ -119,6 +147,7 @@ class ProfileStore(context: Context) {
                     put("serviceKey", p.serviceKey)
                     put("url", p.url)
                     put("slot", p.slot)
+                    put("lastOpenedAt", p.lastOpenedAt)
                 },
             )
         }
