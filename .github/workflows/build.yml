@@ -36,19 +36,22 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Verify slot isolation manifest
+        run: python3 scripts/verify_manifest.py
+
       - name: Build debug APK
         run: ./gradlew assembleDebug --build-cache --parallel --stacktrace
 
       - name: Rename APK
         run: |
           cd app/build/outputs/apk/debug
-          mv app-debug.apk Sclone-v0.2.0-debug.apk
+          mv app-debug.apk Sclone-v0.2.1-debug.apk
           ls -la
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: sclone-debug-${{ github.sha }}
-          path: app/build/outputs/apk/debug/Sclone-v0.2.0-debug.apk
+          path: app/build/outputs/apk/debug/Sclone-v0.2.1-debug.apk
           if-no-files-found: error
           retention-days: 14

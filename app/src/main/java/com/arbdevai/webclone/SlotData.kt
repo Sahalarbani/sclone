@@ -8,7 +8,10 @@ import java.io.File
  * Penghapusan data WebView satu slot, best-effort.
  *
  * Direktori data WebView untuk suffix `slot<N>` adalah
- * `<data-dir>/app_webview_slot<N>`. Fungsi ini mencoba mematikan dulu
+ * `<data-dir>/app_webview_slot<N>` (pola nama Chromium:
+ * `app_webview` + `_` + suffix); cache-nya bisa berada di bawah
+ * cacheDir dengan nama serupa. Fungsi ini menghapus kandidat nama
+ * persis itu di kedua tempat, dan mencoba mematikan dulu
  * proses `:web<N>` (hanya bisa kalau proses itu sedang di background —
  * [ActivityManager.killBackgroundProcesses] tidak bisa membunuh proses
  * foreground), lalu menghapus direktori itu.
@@ -33,9 +36,15 @@ object SlotData {
         } catch (_: Exception) {
             // Izin / keadaan proses tidak memungkinkan — lanjut hapus file.
         }
-        val dir = File(context.applicationInfo.dataDir, "app_webview_slot$slot")
+        // Nama persis saja (bukan prefix) supaya slot 1 tidak ikut
+        // menghapus slot 10-19.
+        val candidates = listOf(
+            File(context.applicationInfo.dataDir, "app_webview_slot$slot"),
+            File(context.cacheDir, "app_webview_slot$slot"),
+            File(context.cacheDir, "WebView_slot$slot"),
+        )
         return try {
-            if (!dir.exists()) true else dir.deleteRecursively()
+            candidates.all { dir -> !dir.exists() || dir.deleteRecursively() }
         } catch (_: Exception) {
             false
         }

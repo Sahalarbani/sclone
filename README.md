@@ -1,8 +1,8 @@
 # Sclone
 
 > Nama tampil aplikasi: **Sclone** (sejak v0.2.0). Package tetap
-> `com.arbdevai.webclone` dan repo tetap `arbdevai/webclone` untuk
-> sekarang, supaya update menimpa versi sebelumnya dan data
+> `com.arbdevai.webclone` dan repo kanonis sekarang `Sahalarbani/sclone`
+> (mirror lama `arbdevai/webclone`) untuk sekarang, supaya update menimpa versi sebelumnya dan data
 > slot/profil tidak hilang. Rename total (package/repo) belum
 > dilakukan; itu bisa dilakukan terpisah, dengan konsekuensi
 > terinstall sebagai aplikasi baru.
@@ -20,6 +20,30 @@ tidak ada import/export cookie sama sekali.
 Dibuat sebagai jawaban atas bedah `ngewed clone 0.3.8`, yang ternyata
 hanya menukar cookie di satu WebView bersama (lihat
 `docs/ngewed-analysis.md` — ringkasan, bukan kode).
+
+## Koreksi v0.2.1 — isolasi v0.1.0/v0.2.0 ternyata tidak jalan
+
+Tes di perangkat (2 profil Gemini malah konek ke akun yang sama)
+membuktikan isolasi versi sebelumnya **tidak bekerja**: slot
+dideklarasikan sebagai `<activity-alias>` dengan `android:process`,
+padahal atribut itu invalid pada alias dan diam-diam diabaikan
+Android. Akibatnya semua slot jalan di proses main, suffix direktori
+data tidak pernah terpasang, dan semua profil berbagi profil WebView
+default yang sama. Verifikasi waktu itu hanya mengecek alias ada di
+manifest dan `setDataDirectorySuffix` ada di dex — tidak membuktikan
+proses/direktori benar-benar terpisah di perangkat. Itu celahnya.
+
+v0.2.1 memperbaikinya dengan 20 activity nyata
+(`WebSlot1Activity` … `WebSlot20Activity`), masing-masing
+dideklarasikan dengan `android:process=":web<N>"`, plus indikator
+slot + nama proses di bar atas layar WebView sebagai bukti runtime,
+dan cek otomatis `scripts/verify_manifest.py` di CI yang menggagalkan
+build kalau pola alias+process muncul lagi.
+
+Konsekuensi update: data lama yang terlanjur tersimpan di profil
+WebView default bersama **tidak berpindah** ke direktori slot.
+User harus login ulang di tiap slot — itu normal dan memang tanda
+direktorinya sekarang terpisah.
 
 ## Batas yang jujur
 
@@ -76,6 +100,8 @@ artifact. Tidak ada build lokal.
 
 - Part 2a (selesai, v0.2.0): fix navigasi tetap di slot + login Google
   (lihat di atas).
+- v0.2.1: fix kritis isolasi — activity nyata per slot (lihat koreksi
+  di atas).
 - Part 2b: rombak UI/UX (ikon layanan, favorit, pencarian), backup
   profil terenkripsi (bukan cookie mentah), hapus slot yang lebih kuat.
 - Part 3: slot tambahan di atas 20, WebView per-profil user-agent

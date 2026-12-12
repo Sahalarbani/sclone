@@ -33,7 +33,7 @@ import java.net.URLDecoder
 
 /**
  * Satu-satunya Activity yang memakai WebView. Selalu berjalan di proses
- * `:web<N>` (melewati activity-alias slot), jadi di proses ini
+ * `:web<N>` (subclass WebSlot<N>Activity), jadi di proses ini
  * [WebCloneApp] sudah memasang `setDataDirectorySuffix("slot<N>")`
  * sebelum WebView pertama dibuat.
  *
@@ -54,12 +54,13 @@ import java.net.URLDecoder
  *   WebView tertanam (disallowed_useragent). Versi Chrome tetap
  *   mengikuti WebView HP, bukan hardcode.
  */
-class WebViewActivity : Activity() {
+open class WebViewActivity : Activity() {
 
     companion object {
         const val EXTRA_PROFILE_ID = "profile_id"
         const val EXTRA_PROFILE_NAME = "profile_name"
         const val EXTRA_URL = "url"
+        const val EXTRA_SLOT = "slot"
         private const val FILE_CHOOSER_REQUEST_CODE = 2001
         private const val KEY_WEBVIEW_STATE = "webview_state"
     }
@@ -78,7 +79,17 @@ class WebViewActivity : Activity() {
         val profileName = intent.getStringExtra(EXTRA_PROFILE_NAME) ?: "Sclone"
         startUrl = intent.getStringExtra(EXTRA_URL) ?: "https://"
 
-        findViewById<TextView>(R.id.webview_title).text = profileName
+        // Bukti runtime isolasi: slot + nama proses tampil di bar atas.
+        // Kalau prosesnya bukan :web<N>, isolasi TIDAK aktif dan itu
+        // ditulis apa adanya supaya ketahuan saat tes di perangkat.
+        val processName = android.app.Application.getProcessName() ?: "?"
+        val slotFromProcess = processName.substringAfterLast(":web", "").toIntOrNull()
+        val slot = intent.getIntExtra(EXTRA_SLOT, slotFromProcess ?: 0)
+        findViewById<TextView>(R.id.webview_title).text =
+            if (slot > 0) "$profileName · Slot $slot" else profileName
+        findViewById<TextView>(R.id.webview_process).text =
+            if (slotFromProcess != null) "proses $processName"
+            else "PERINGATAN: proses $processName — isolasi tidak aktif"
         findViewById<Button>(R.id.close_button).setOnClickListener { finish() }
         // Satu-satunya jalan keluar ke browser: aksi eksplisit user.
         findViewById<Button>(R.id.browser_button).setOnClickListener {
