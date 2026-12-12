@@ -2,7 +2,7 @@ name: Build debug APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, gecko-variant]
   workflow_dispatch:
 
 permissions:
@@ -15,12 +15,23 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
+
+      # Guard bug 0.2.0-gecko: nama class slot tidak boleh dibangun dari
+      # packageName flavor (applicationIdSuffix .gecko != package class).
+      - name: Verify slot component names (source)
+        run: python3 scripts/verify_slot_components.py
+
+      # Guard bug isolasi v0.1.0/v0.2.0 (dari main): 20 activity slot
+      # nyata per flavor (webview :web<N>, gecko tanpa proses terpisah),
+      # nol activity-alias ber-process, subclass + suffix/contextId ada.
+      - name: Verify manifest isolation guard (source)
+        run: python3 scripts/verify_manifest.py
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -36,22 +47,39 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Verify slot isolation manifest
-        run: python3 scripts/verify_manifest.py
+      - name: Build WebView flavor debug APK
+        run: ./gradlew assembleWebviewDebug --build-cache --parallel --stacktrace
 
-      - name: Build debug APK
-        run: ./gradlew assembleDebug --build-cache --parallel --stacktrace
+      - name: Build Gecko flavor debug APK
+        run: ./gradlew assembleGeckoDebug --build-cache --parallel --stacktrace
 
-      - name: Rename APK
+      - name: Rename APKs
         run: |
-          cd app/build/outputs/apk/debug
-          mv app-debug.apk Sclone-v0.2.1-debug.apk
-          ls -la
+          mkdir -p out
+          cp app/build/outputs/apk/webview/debug/app-webview-debug.apk out/Sclone-v0.3.0-debug.apk
+          cp app/build/outputs/apk/gecko/debug/app-gecko-debug.apk out/Sclone-Gecko-v0.3.0-debug.apk
+          ls -la out
 
-      - name: Upload debug APK
+      # Guard yang sama di APK hasil build: class slot harus ada di dex
+      # dan terdaftar di manifest, untuk kedua applicationId flavor.
+      - name: Verify slot component names (APKs)
+        run: >-
+          python3 scripts/verify_slot_components.py
+          out/Sclone-v0.3.0-debug.apk
+          out/Sclone-Gecko-v0.3.0-debug.apk
+
+      - name: Upload WebView debug APK
         uses: actions/upload-artifact@v4
         with:
           name: sclone-debug-${{ github.sha }}
-          path: app/build/outputs/apk/debug/Sclone-v0.2.1-debug.apk
+          path: out/Sclone-v0.3.0-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Gecko debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: sclone-gecko-debug-${{ github.sha }}
+          path: out/Sclone-Gecko-v0.3.0-debug.apk
           if-no-files-found: error
           retention-days: 14

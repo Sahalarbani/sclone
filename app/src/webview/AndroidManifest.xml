@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Flavor webview: tiap slot adalah Activity nyata di prosesnya
+     sendiri (:web1..:web20) supaya WebCloneApp memasang
+     WebView.setDataDirectorySuffix("slot<N>") per proses dan tiap
+     profil punya direktori data Chromium sendiri. JANGAN ganti jadi
+     activity-alias: android:process di alias diabaikan Android
+     (bug isolasi v0.2.0). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <activity
+            android:name=".WebSlot1Activity"
+            android:exported="false"
+            android:process=":web1" />
+        <activity
+            android:name=".WebSlot2Activity"
+            android:exported="false"
+            android:process=":web2" />
+        <activity
+            android:name=".WebSlot3Activity"
+            android:exported="false"
+            android:process=":web3" />
+        <activity
+            android:name=".WebSlot4Activity"
+            android:exported="false"
+            android:process=":web4" />
+        <activity
+            android:name=".WebSlot5Activity"
+            android:exported="false"
+            android:process=":web5" />
+        <activity
+            android:name=".WebSlot6Activity"
+            android:exported="false"
+            android:process=":web6" />
+        <activity
+            android:name=".WebSlot7Activity"
+            android:exported="false"
+            android:process=":web7" />
+        <activity
+            android:name=".WebSlot8Activity"
+            android:exported="false"
+            android:process=":web8" />
+        <activity
+            android:name=".WebSlot9Activity"
+            android:exported="false"
+            android:process=":web9" />
+        <activity
+            android:name=".WebSlot10Activity"
+            android:exported="false"
+            android:process=":web10" />
+        <activity
+            android:name=".WebSlot11Activity"
+            android:exported="false"
+            android:process=":web11" />
+        <activity
+            android:name=".WebSlot12Activity"
+            android:exported="false"
+            android:process=":web12" />
+        <activity
+            android:name=".WebSlot13Activity"
+            android:exported="false"
+            android:process=":web13" />
+        <activity
+            android:name=".WebSlot14Activity"
+            android:exported="false"
+            android:process=":web14" />
+        <activity
+            android:name=".WebSlot15Activity"
+            android:exported="false"
+            android:process=":web15" />
+        <activity
+            android:name=".WebSlot16Activity"
+            android:exported="false"
+            android:process=":web16" />
+        <activity
+            android:name=".WebSlot17Activity"
+            android:exported="false"
+            android:process=":web17" />
+        <activity
+            android:name=".WebSlot18Activity"
+            android:exported="false"
+            android:process=":web18" />
+        <activity
+            android:name=".WebSlot19Activity"
+            android:exported="false"
+            android:process=":web19" />
+        <activity
+            android:name=".WebSlot20Activity"
+            android:exported="false"
+            android:process=":web20" />
+    </application>
+
+</manifest>

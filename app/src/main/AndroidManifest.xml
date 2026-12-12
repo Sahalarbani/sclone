@@ -4,6 +4,12 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Best-effort mematikan proses :web<N> saat data slot dihapus. -->
     <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
+    <!-- Izin situs (kamera/mikrofon/lokasi) diminta runtime per profil
+         saat situs membutuhkannya; dipakai kedua flavor. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <application
         android:name=".WebCloneApp"
@@ -24,106 +30,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Slot 1: activity nyata, proses :web1 (process di activity-alias diabaikan Android) -->
-        <activity
-            android:name=".WebSlot1Activity"
-            android:exported="false"
-            android:process=":web1" />
-        <!-- Slot 2: activity nyata, proses :web2 (process di activity-alias diabaikan Android) -->
-        <activity
-            android:name=".WebSlot2Activity"
-            android:exported="false"
-            android:process=":web2" />
-        <!-- Slot 3: activity nyata, proses :web3 (process di activity-alias diabaikan Android) -->
-        <activity
-            android:name=".WebSlot3Activity"
-            android:exported="false"
-            android:process=":web3" />
-        <!-- Slot 4: activity nyata, proses :web4 (process di activity-alias diabaikan Android) -->
-        <activity
-            android:name=".WebSlot4Activity"
-            android:exported="false"
-            android:process=":web4" />
-        <!-- Slot 5: activity nyata, proses :web5 (process di activity-alias diabaikan Android) -->
-        <activity
-            android:name=".WebSlot5Activity"
-            android:exported="false"
-            android:process=":web5" />
-        <!-- Slot 6: activity nyata, proses :web6 (process di activity-alias diabaikan Android) -->
-        <activity
-            android:name=".WebSlot6Activity"
-            android:exported="false"
-            android:process=":web6" />
-        <!-- Slot 7: activity nyata, proses :web7 (process di activity-alias diabaikan Android) -->
-        <activity
-            android:name=".WebSlot7Activity"
-            android:exported="false"
-            android:process=":web7" />
-        <!-- Slot 8: activity nyata, proses :web8 (process di activity-alias diabaikan Android) -->
-        <activity
-            android:name=".WebSlot8Activity"
-            android:exported="false"
-            android:process=":web8" />
-        <!-- Slot 9: activity nyata, proses :web9 (process di activity-alias diabaikan Android) -->
-        <activity
-            android:name=".WebSlot9Activity"
-            android:exported="false"
-            android:process=":web9" />
-        <!-- Slot 10: activity nyata, proses :web10 (process di activity-alias diabaikan Android) -->
-        <activity
-            android:name=".WebSlot10Activity"
-            android:exported="false"
-            android:process=":web10" />
-        <!-- Slot 11: activity nyata, proses :web11 (process di activity-alias diabaikan Android) -->
-        <activity
-            android:name=".WebSlot11Activity"
-            android:exported="false"
-            android:process=":web11" />
-        <!-- Slot 12: activity nyata, proses :web12 (process di activity-alias diabaikan Android) -->
-        <activity
-            android:name=".WebSlot12Activity"
-            android:exported="false"
-            android:process=":web12" />
-        <!-- Slot 13: activity nyata, proses :web13 (process di activity-alias diabaikan Android) -->
-        <activity
-            android:name=".WebSlot13Activity"
-            android:exported="false"
-            android:process=":web13" />
-        <!-- Slot 14: activity nyata, proses :web14 (process di activity-alias diabaikan Android) -->
-        <activity
-            android:name=".WebSlot14Activity"
-            android:exported="false"
-            android:process=":web14" />
-        <!-- Slot 15: activity nyata, proses :web15 (process di activity-alias diabaikan Android) -->
-        <activity
-            android:name=".WebSlot15Activity"
-            android:exported="false"
-            android:process=":web15" />
-        <!-- Slot 16: activity nyata, proses :web16 (process di activity-alias diabaikan Android) -->
-        <activity
-            android:name=".WebSlot16Activity"
-            android:exported="false"
-            android:process=":web16" />
-        <!-- Slot 17: activity nyata, proses :web17 (process di activity-alias diabaikan Android) -->
-        <activity
-            android:name=".WebSlot17Activity"
-            android:exported="false"
-            android:process=":web17" />
-        <!-- Slot 18: activity nyata, proses :web18 (process di activity-alias diabaikan Android) -->
-        <activity
-            android:name=".WebSlot18Activity"
-            android:exported="false"
-            android:process=":web18" />
-        <!-- Slot 19: activity nyata, proses :web19 (process di activity-alias diabaikan Android) -->
-        <activity
-            android:name=".WebSlot19Activity"
-            android:exported="false"
-            android:process=":web19" />
-        <!-- Slot 20: activity nyata, proses :web20 (process di activity-alias diabaikan Android) -->
-        <activity
-            android:name=".WebSlot20Activity"
-            android:exported="false"
-            android:process=":web20" />
+
     </application>
 
 </manifest>

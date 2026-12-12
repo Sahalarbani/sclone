@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Design system Bagian 1: light putih solid, tanpa glass/navy. -->
+    <color name="bg">#FFFFFF</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="surface_muted">#F8FAFC</color>
+    <color name="ink">#111827</color>
+    <color name="ink_secondary">#6B7280</color>
+    <color name="ink_tertiary">#9CA3AF</color>
+    <color name="accent">#2563EB</color>
+    <color name="accent_pressed">#1D4ED8</color>
+    <color name="accent_light">#DBEAFE</color>
+    <color name="accent_light_soft">#EFF6FF</color>
+    <color name="border">#E5E7EB</color>
+    <color name="danger">#DC2626</color>
+    <color name="success">#16A34A</color>
+    <color name="white">#FFFFFF</color>
+    <color name="danger_light">#FEE2E2</color>
+    <color name="danger_light_soft">#FEF2F2</color>
+</resources>

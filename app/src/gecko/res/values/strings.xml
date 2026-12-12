@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Sclone Gecko</string>
+    <string name="main_subtitle">Varian GeckoView: tiap profil = satu akun dengan penyimpanan Gecko sendiri (contextId per slot). Tahan lama profil untuk menghapus.</string>
+</resources>

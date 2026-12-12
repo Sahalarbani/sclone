@@ -1,46 +1,66 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:gravity="center_vertical"
-    android:orientation="horizontal"
-    android:padding="12dp">
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:background="@drawable/bg_card" android:elevation="2dp"
+    android:gravity="center_vertical" android:orientation="horizontal"
+    android:padding="16dp">
 
-    <TextView
-        android:id="@+id/tile_letter"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
-        android:gravity="center"
-        android:textColor="#FFFFFF"
-        android:textSize="22sp"
-        android:textStyle="bold" />
+    <FrameLayout
+        android:id="@+id/tile"
+        android:layout_width="54dp" android:layout_height="54dp">
+        <ImageView
+            android:id="@+id/tile_icon"
+            android:layout_width="30dp" android:layout_height="30dp"
+            android:layout_gravity="center" />
+    </FrameLayout>
 
     <LinearLayout
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="12dp"
-        android:layout_weight="1"
+        android:layout_width="0dp" android:layout_height="wrap_content"
+        android:layout_marginStart="14dp" android:layout_weight="1"
         android:orientation="vertical">
-
         <TextView
-            android:id="@+id/profile_name"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:textSize="16sp"
-            android:textStyle="bold" />
-
+            android:id="@+id/profile_name" style="@style/TextCardTitle"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:ellipsize="end" android:maxLines="1" />
         <TextView
-            android:id="@+id/profile_url"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:textSize="13sp" />
-
+            android:id="@+id/profile_domain" style="@style/TextBody"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="2dp" android:ellipsize="end" android:maxLines="1" />
+        <LinearLayout
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:gravity="center_vertical"
+            android:orientation="horizontal">
+            <View
+                android:layout_width="8dp" android:layout_height="8dp"
+                android:background="@drawable/ic_dot_success" />
+            <TextView style="@style/TextCaption"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="6dp" android:text="@string/profile_ready" />
+        </LinearLayout>
     </LinearLayout>
 
-    <TextView
-        android:id="@+id/profile_slot"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:textSize="12sp" />
+    <LinearLayout
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:gravity="center_vertical" android:orientation="vertical">
+        <LinearLayout
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:background="@drawable/bg_pill" android:gravity="center_vertical"
+            android:orientation="horizontal" android:paddingStart="10dp"
+            android:paddingEnd="10dp" android:paddingTop="6dp" android:paddingBottom="6dp">
+            <ImageView
+                android:layout_width="14dp" android:layout_height="14dp"
+                android:src="@drawable/ic_layers" android:tint="@color/accent" />
+            <TextView
+                android:id="@+id/profile_slot"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="5dp" android:textColor="@color/accent"
+                android:textSize="12sp" android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
 
+    <ImageView
+        android:layout_width="22dp" android:layout_height="22dp"
+        android:layout_marginStart="8dp"
+        android:contentDescription="@string/cd_open_profile"
+        android:src="@drawable/ic_chevron_right" android:tint="@color/ink_tertiary" />
 </LinearLayout>

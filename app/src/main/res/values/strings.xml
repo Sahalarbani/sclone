@@ -1,10 +1,60 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Sclone</string>
-    <string name="main_subtitle">Tiap profil = satu akun di proses dan profil WebView sendiri. Tahan lama profil untuk menghapus.</string>
-    <string name="main_empty">Belum ada profil.\nTap “Tambah profil” untuk membuat akun pertama.</string>
-    <string name="add_profile">Tambah profil</string>
+    <string name="main_subtitle">Tiap profil = satu akun di proses dan profil WebView sendiri.</string>
+    <string name="main_empty_title">Belum ada profil</string>
+    <string name="main_empty">Buat profil pertama untuk membuka layanan dengan akun terpisah.</string>
+    <string name="main_no_result_title">Tidak ada hasil</string>
+    <string name="main_no_result">Tidak ada profil yang cocok dengan pencarianmu.</string>
+    <string name="add_profile">Profil baru</string>
     <string name="hint_name">Nama profil</string>
     <string name="hint_url">URL (mis. https://chatgpt.com)</string>
+    <string name="hint_search">Cari profil atau layanan</string>
+    <string name="hint_search_service">Cari layanan</string>
     <string name="close">Tutup</string>
+    <string name="cancel">Batal</string>
+    <string name="create">Buat</string>
+    <string name="delete">Hapus</string>
+    <string name="retry">Coba lagi</string>
+    <string name="allow">Izinkan</string>
+    <string name="deny">Tolak</string>
+    <string name="pick_service">Pilih layanan</string>
+    <string name="tab_profiles">Profil</string>
+    <string name="tab_services">Layanan</string>
+    <string name="tab_debug">Debug</string>
+    <string name="services_title">Layanan</string>
+    <string name="services_subtitle">Ketuk layanan untuk membuat profil baru di slot isolasi sendiri.</string>
+    <string name="services_empty_title">Layanan tidak ditemukan</string>
+    <string name="services_empty">Tidak ada layanan yang cocok dengan pencarianmu.</string>
+    <string name="category_ai">AI</string>
+    <string name="category_social">Sosial</string>
+    <string name="category_custom">Custom</string>
+    <string name="debug_title">Debug</string>
+    <string name="debug_subtitle">Log aktivitas aplikasi (tanpa cookie, token, dan query URL).</string>
+    <string name="debug_info_title">Info aplikasi</string>
+    <string name="debug_log_title">Log</string>
+    <string name="debug_empty_title">Belum ada log</string>
+    <string name="debug_empty">Aktivitas profil, navigasi, dan error akan tercatat di sini.</string>
+    <string name="debug_filter_all">Semua</string>
+    <string name="debug_filter_slot">Slot</string>
+    <string name="debug_filter_nav">Navigasi</string>
+    <string name="debug_filter_error">Error</string>
+    <string name="debug_copy_log">Salin log</string>
+    <string name="debug_clear_log">Bersihkan</string>
+    <string name="debug_copied">Log disalin</string>
+    <string name="debug_cleared">Log dibersihkan</string>
+    <string name="debug_clear_title">Bersihkan log?</string>
+    <string name="debug_clear_message">Semua entri log dari semua proses slot akan dihapus.</string>
+    <string name="profile_ready">Siap dibuka</string>
+    <string name="cd_clear_search">Hapus pencarian</string>
+    <string name="cd_open_profile">Buka profil</string>
+    <string name="cd_back">Kembali</string>
+    <string name="cd_menu">Menu profil</string>
+    <string name="cd_refresh_log">Muat ulang log</string>
+    <string name="menu_open_browser">Buka di browser</string>
+    <string name="menu_copy_url">Salin URL (tanpa query)</string>
+    <string name="menu_reload">Muat ulang</string>
+    <string name="menu_close_profile">Tutup profil</string>
+    <string name="url_copied">URL disalin</string>
+    <string name="error_title">Halaman gagal dimuat</string>
 </resources>

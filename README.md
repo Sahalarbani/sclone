@@ -1,11 +1,15 @@
 # Sclone
 
 > Nama tampil aplikasi: **Sclone** (sejak v0.2.0). Package tetap
-> `com.arbdevai.webclone` dan repo kanonis sekarang `Sahalarbani/sclone`
-> (mirror lama `arbdevai/webclone`) untuk sekarang, supaya update menimpa versi sebelumnya dan data
-> slot/profil tidak hilang. Rename total (package/repo) belum
-> dilakukan; itu bisa dilakukan terpisah, dengan konsekuensi
-> terinstall sebagai aplikasi baru.
+> `com.arbdevai.webclone` (flavor gecko: `com.arbdevai.webclone.gecko`)
+> supaya update menimpa versi sebelumnya dan data slot/profil tidak
+> hilang. Repo: `Sahalarbani/sclone`. Rename package belum dilakukan;
+> itu bisa dilakukan terpisah, dengan konsekuensi terinstall sebagai
+> aplikasi baru.
+>
+> **v0.3.0 / 0.3.0-gecko** (versionCode 4, kedua flavor): rombak UI tema
+> light + ikon brand asli + navbar modern + menu Debug/log, dan dua
+> flavor (webview + gecko) sekarang sama-sama ada di branch `main`.
 
 Multi-akun web yang **beneran terisolasi** — bukan cookie-swap.
 
@@ -21,29 +25,47 @@ Dibuat sebagai jawaban atas bedah `ngewed clone 0.3.8`, yang ternyata
 hanya menukar cookie di satu WebView bersama (lihat
 `docs/ngewed-analysis.md` — ringkasan, bukan kode).
 
-## Koreksi v0.2.1 — isolasi v0.1.0/v0.2.0 ternyata tidak jalan
+## UI v0.3.0: tema light, ikon brand, navbar modern
 
-Tes di perangkat (2 profil Gemini malah konek ke akun yang sama)
-membuktikan isolasi versi sebelumnya **tidak bekerja**: slot
-dideklarasikan sebagai `<activity-alias>` dengan `android:process`,
-padahal atribut itu invalid pada alias dan diam-diam diabaikan
-Android. Akibatnya semua slot jalan di proses main, suffix direktori
-data tidak pernah terpasang, dan semua profil berbagi profil WebView
-default yang sama. Verifikasi waktu itu hanya mengecek alias ada di
-manifest dan `setDataDirectorySuffix` ada di dex — tidak membuktikan
-proses/direktori benar-benar terpisah di perangkat. Itu celahnya.
+Rombak UI (Bagian 1-2, dirilis sebagai v0.3.0) mengganti tampilan lama
+dengan design system **light**: latar putih solid, teks gelap, aksen
+biru, tanpa glass/navy. Navigasi utama adalah **navbar floating 3 tab**
+di bawah — **Profil** (daftar profil + pencarian), **Layanan** (grid
+layanan berkategori AI / Sosial / Custom + pencarian), dan **Debug**
+(info aplikasi/engine + log). Layar profil memakai top bar modern
+(ikon layanan, nama profil, badge slot, host, menu berikon).
 
-v0.2.1 memperbaikinya dengan 20 activity nyata
-(`WebSlot1Activity` … `WebSlot20Activity`), masing-masing
-dideklarasikan dengan `android:process=":web<N>"`, plus indikator
-slot + nama proses di bar atas layar WebView sebagai bukti runtime,
-dan cek otomatis `scripts/verify_manifest.py` di CI yang menggagalkan
-build kalau pola alias+process muncul lagi.
+### Ikon layanan
 
-Konsekuensi update: data lama yang terlanjur tersimpan di profil
-WebView default bersama **tidak berpindah** ke direktori slot.
-User harus login ulang di tiap slot — itu normal dan memang tanda
-direktorinya sekarang terpisah.
+Semua ikon dibundel offline sebagai vector drawable; rincian sumber +
+lisensi lengkap ada di `docs/ICONS.md`.
+
+- **10 ikon brand asli** dari [Simple Icons](https://simpleicons.org)
+  (lisensi **CC0 1.0**): Claude, Gemini, ElevenLabs, Suno, Instagram,
+  Facebook, TikTok, YouTube, X, dan Threads. Logo/nama brand tetap
+  milik pemilik brand masing-masing; ikon dipakai hanya untuk menandai
+  layanan tujuan profil.
+- **Tile simbol** (tile warna brand + ikon simbol, bukan logo tiruan)
+  untuk layanan yang **tidak tersedia di Simple Icons** saat dicek
+  2026-12-12: ChatGPT (slug `openai`/`chatgpt` 404), Muse AI (tidak
+  ada), Flow (tidak ada brand icon tersendiri), Manus (404), Dola
+  (404), dan Situs custom (bukan brand).
+- **Ikon UI** (navigasi, menu, error, izin, Debug) dari **Material
+  Symbols** Google, lisensi **Apache-2.0**.
+
+### Menu Debug & log
+
+Tab **Debug** menampilkan info aplikasi (nama, versi, package, engine
+— versi WebView/Chromium di flavor webview, versi GeckoView + status
+runtime di flavor gecko — dan slot terpakai) serta log aktivitas
+aplikasi lintas proses (maks 500 entri terbaru; tiap proses slot
+menulis file log-nya sendiri, layar Debug menggabungkannya). Log bisa
+difilter per kategori (Slot/Navigasi/Error), disalin, dan dibersihkan.
+
+Jaminan privasi log: **cookie, token, dan password tidak pernah
+dicatat**, dan URL hanya dicatat sebagai host/path — **query dan
+fragment URL selalu dibuang** sebelum ditulis (termasuk saat menyalin
+URL dari menu profil).
 
 ## Batas yang jujur
 
@@ -65,6 +87,29 @@ Batasan lain:
   gagal terhapus tetap bisa dipakai ulang; data lamanya akan tertimpa
   oleh profil baru yang memakai slot itu.
 - `setDataDirectorySuffix` butuh API 28+, jadi minSdk 28.
+
+## Perbaikan isolasi: subclass Activity, bukan alias
+
+Tes v0.2.0 di HP membuktikan isolasi WebView **tidak jalan**: dua
+profil Gemini tersambung ke akun yang sama. Akar masalahnya:
+`android:process` pada `<activity-alias>` adalah atribut invalid yang
+diam-diam diabaikan Android — alias tidak bisa punya proses berbeda
+dari `targetActivity`-nya. Semua slot jalan di proses main,
+`setDataDirectorySuffix` tidak pernah terpasang, dan semua profil
+berbagi profil WebView default yang sama.
+
+Di branch ini tiap slot adalah **subclass Activity nyata**
+(`WebSlot1Activity` … `WebSlot20Activity`): flavor webview
+mendeklarasikannya dengan `android:process=":web<N>"` sehingga
+direktori data per slot benar-benar terpisah, flavor gecko tanpa
+proses terpisah (satu runtime, isolasi `contextId` — lihat bawah).
+Judul layar profil menampilkan nomor slot dan logcat tag
+`ScloneSlot` mencatat slot + nama proses (+ `contextId` di Gecko)
+supaya isolasi bisa diverifikasi saat tes; tab Debug juga mencatat
+slot/proses yang sama. Perbaikan ini sudah ada di `main` sejak
+v0.3.0 (kedua flavor). Guard CI `scripts/verify_manifest.py` (dari
+main, diadaptasi dua flavor) dan `scripts/verify_slot_components.py`
+menggagalkan build bila pola alias/proses lama muncul lagi.
 
 ## Navigasi & login (Part 2a, v0.2.0)
 
@@ -90,19 +135,86 @@ kebijakan Google saat itu. Jadi login Google tidak dijamin berhasil
 di semua layanan — yang dijamin: navigasinya tidak lagi bocor keluar
 slot, dan session yang berhasil login tersimpan terisolasi per profil.
 
+## Dua flavor di main: WebView + Gecko
+
+Sejak v0.3.0 kedua product flavor ada di branch `main` (sebelumnya
+gecko dikembangkan di branch `gecko-variant` sebagai eksperimen
+perbandingan; branch itu tidak dihapus), dengan UI yang sama persis
+supaya engine bisa dibandingkan secara adil:
+
+- `webview` — **Sclone** v0.3.0 / versionCode 4 (package
+  `com.arbdevai.webclone`, proses per slot).
+  Artifact CI: `Sclone-v0.3.0-debug.apk`.
+- `gecko` — **Sclone Gecko** 0.3.0-gecko / versionCode 4 (package
+  `com.arbdevai.webclone.gecko`), bisa terinstall berdampingan dengan
+  varian WebView. Artifact CI: `Sclone-Gecko-v0.3.0-debug.apk`.
+
+### Kenapa isolasinya beda dari pola proses-per-slot
+
+Pola yang diharapkan semula — satu proses per slot, tiap proses
+`GeckoRuntime` dengan direktori profil sendiri — **tidak didukung API
+GeckoView**:
+
+- `GeckoRuntimeSettings` tidak punya API publik untuk direktori/nama
+  profil; argumen `-profile` adalah jalur belakang untuk test, bukan
+  dukungan profil kelas satu.
+- Dokumentasi Mozilla menyatakan hanya satu `GeckoRuntime` dalam satu
+  proses yang diharapkan, karena data profil Gecko tidak bisa dipakai
+  banyak instance sekaligus.
+- Proses anak Gecko memakai nama proses tetap (`:media`, `:gpu`,
+  `:socket`, …) yang akan bentrok bila banyak proses induk berjalan.
+
+Jadi varian Gecko memakai mekanisme container resmi GeckoView: **satu
+runtime di proses utama** (20 subclass Activity slot dideklarasikan
+tanpa proses terpisah di manifest flavor gecko), dan tiap slot memakai
+`GeckoSessionSettings.contextId("slot<N>")`. Menurut dokumentasi dan
+source GeckoView, `contextId` mempartisi cookie jar dan mengisolasi
+penyimpanan web (cookie, localStorage, IndexedDB, cache) antar sesi;
+hanya sesi dengan ID sama yang berbagi penyimpanan, dan datanya
+persisten. Popup OAuth dibuka sebagai sesi kedua dengan `contextId`
+yang sama. Hapus profil membersihkan data slot lewat
+`StorageController.clearDataForSessionContext`. Aplikasi tetap tidak
+pernah membaca/menyalin cookie antar slot.
+
+Batas jujur: ini isolasi penyimpanan per slot di dalam satu runtime,
+**bukan** isolasi proses seperti varian WebView, dan tetap satu UID
+Android + satu identitas perangkat.
+
+### Catatan varian Gecko
+
+- GeckoView **128.0.20240704121409** (Juli 2024) dari
+  `maven.mozilla.org`, artifact `geckoview-arm64-v8a` saja. Versi ini
+  dipilih karena cocok dengan compileSdk 34 + AGP 8.5.2 + Kotlin
+  2.0.21 proyek; GeckoView yang jauh lebih baru menuntut compileSdk
+  lebih tinggi. Konsekuensi: engine-nya lebih tua — untuk eksperimen
+  perbandingan, bukan pilihan jangka panjang tanpa update toolchain.
+- **arm64-v8a saja**: tidak jalan di HP 32-bit.
+- APK jauh lebih besar dari varian WebView (±2,4 MB) karena engine
+  Firefox ikut dibundel; angka pastinya diukur dari artifact CI.
+- WebAuthn/passkey memakai jalur bawaan GeckoView (GMS FIDO2) apa
+  adanya. Statusnya **siap dites** di HP — belum terbukti jalan di
+  perangkat target sampai user mencobanya.
+- Fitur disamakan dengan flavor webview: http/https selalu di dalam slot,
+  scheme aplikasi diblokir (intent:// diurai ke fallback), file
+  chooser, izin kamera/mic/lokasi, download, progress, back, halaman
+  error + coba lagi, restore sesi saat rekreasi.
+
 ## Build
 
 Build hanya lewat GitHub Actions (`.github/workflows/build.yml`):
-tiap push ke `main` membangun debug APK dan mengunggahnya sebagai
-artifact. Tidak ada build lokal.
+tiap push ke `main`/`gecko-variant` menjalankan kedua guard
+(`verify_slot_components.py` + `verify_manifest.py`), membangun debug
+APK kedua flavor (`assembleWebviewDebug` + `assembleGeckoDebug`),
+memverifikasi komponen slot di APK hasil build, dan mengunggahnya
+sebagai artifact terpisah: `out/Sclone-v0.3.0-debug.apk` dan
+`out/Sclone-Gecko-v0.3.0-debug.apk`. Tidak ada build lokal.
 
 ## Part berikutnya (rencana)
 
 - Part 2a (selesai, v0.2.0): fix navigasi tetap di slot + login Google
   (lihat di atas).
-- v0.2.1: fix kritis isolasi — activity nyata per slot (lihat koreksi
-  di atas).
-- Part 2b: rombak UI/UX (ikon layanan, favorit, pencarian), backup
-  profil terenkripsi (bukan cookie mentah), hapus slot yang lebih kuat.
-- Part 3: slot tambahan di atas 20, WebView per-profil user-agent
-  (opsional), mode desktop per profil.
+- Rombak UI (selesai, v0.3.0 / 0.3.0-gecko): tema light, ikon brand
+  asli, navbar modern, menu Debug/log; dua flavor digabung ke `main`.
+- Berikutnya (rencana): backup profil terenkripsi (bukan cookie
+  mentah), hapus slot yang lebih kuat, slot tambahan di atas 20,
+  WebView per-profil user-agent (opsional), mode desktop per profil.

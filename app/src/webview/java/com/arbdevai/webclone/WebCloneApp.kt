@@ -14,7 +14,7 @@ import android.webkit.WebView
  * IndexedDB, cache, dan service worker tidak bercampur antar profil.
  *
  * Proses main TIDAK PERNAH membuat WebView / CookieManager: MainActivity
- * hanya menampilkan daftar profil dan me-launch activity slot nyata.
+ * hanya menampilkan daftar profil dan me-launch subclass Activity slot.
  * Kalau proses main sampai membuat WebView, suffix di proses itu tidak
  * diset dan datanya akan jatuh ke direktori WebView default — karena
  * itu WebView hanya dipakai di WebViewActivity yang selalu jalan di
@@ -32,6 +32,10 @@ class WebCloneApp : Application() {
         val slot = processName.substringAfterLast(":web", "").toIntOrNull() ?: return
         if (slot in 1..ProfileStore.MAX_SLOTS) {
             WebView.setDataDirectorySuffix("slot$slot")
+            AppLog.log(
+                this, AppLog.Category.SISTEM,
+                "Suffix WebView terpasang: slot$slot proses $processName",
+            )
         }
     }
 }
