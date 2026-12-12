@@ -20,14 +20,21 @@ object SlotData {
 
     fun contextIdFor(slot: Int): String = "slot$slot"
 
-    fun deleteSlotData(context: Context, slot: Int) {
+    /**
+     * Kontrak sama dengan flavor webview: true bila data sudah
+     * dibersihkan sekarang, false bila baru ditandai menunggu
+     * (dibersihkan sebelum slot dipakai lagi).
+     */
+    fun deleteSlotData(context: Context, slot: Int): Boolean {
         val runtime = GeckoRuntimeHolder.peek()
-        if (runtime != null) {
+        return if (runtime != null) {
             runtime.storageController.clearDataForSessionContext(contextIdFor(slot))
             clearPending(context, slot)
+            true
         } else {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit().putBoolean(contextIdFor(slot), true).apply()
+            false
         }
     }
 
