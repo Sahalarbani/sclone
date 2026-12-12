@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.util.Log
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
@@ -43,7 +44,7 @@ import org.mozilla.geckoview.WebResponse
  * WebAuthn/passkey memakai jalur bawaan GeckoView (GMS FIDO2) apa
  * adanya — statusnya "siap dites" di HP, bukan janji pasti jalan.
  */
-class WebViewActivity : Activity() {
+open class WebViewActivity : Activity() {
 
     private lateinit var geckoView: GeckoView
     private lateinit var progressBar: ProgressBar
@@ -86,7 +87,14 @@ class WebViewActivity : Activity() {
         errorContainer = findViewById(R.id.error_container)
         errorText = findViewById(R.id.error_text)
         titleView = findViewById(R.id.webview_title)
-        titleView.text = profileName
+        // Indikator tes isolasi: judul menampilkan slot, logcat
+        // menampilkan proses + contextId sesi Gecko slot ini.
+        titleView.text = "$profileName • slot $slot"
+        Log.i(
+            "ScloneSlot",
+            "gecko slot=$slot process=${android.app.Application.getProcessName()} " +
+                "contextId=${SlotData.contextIdFor(slot)}"
+        )
 
         findViewById<Button>(R.id.close_button).setOnClickListener { finish() }
         findViewById<Button>(R.id.browser_button).setOnClickListener { openInBrowser() }
@@ -271,7 +279,7 @@ class WebViewActivity : Activity() {
         target.contentDelegate = object : GeckoSession.ContentDelegate {
             override fun onTitleChange(session: GeckoSession, title: String?) {
                 if (!isPopup && !title.isNullOrBlank()) {
-                    runOnUiThread { titleView.text = title }
+                    runOnUiThread { titleView.text = "$title • slot $slot" }
                 }
             }
 

@@ -19,7 +19,7 @@ import android.widget.Toast
 
 /**
  * Proses main. TIDAK PERNAH membuat WebView — hanya daftar profil,
- * buat/hapus profil, dan me-launch activity-alias slot profil itu.
+ * buat/hapus profil, dan me-launch subclass Activity slot profil itu.
  * Semua data web tinggal di proses `:web<N>` masing-masing.
  */
 class MainActivity : Activity() {
@@ -103,9 +103,11 @@ class MainActivity : Activity() {
     }
 
     private fun openProfile(profile: Profile) {
-        // Launch activity-alias slot-nya: WebViewActivity berjalan di :web<N>.
-        val alias = ComponentName(packageName, "$packageName.WebSlot${profile.slot}")
-        val intent = Intent().setComponent(alias).apply {
+        // Launch subclass Activity nyata milik slot ini (bukan alias:
+        // android:process di alias diabaikan Android — bug v0.2.0).
+        val component =
+            ComponentName(packageName, "$packageName.WebSlot${profile.slot}Activity")
+        val intent = Intent().setComponent(component).apply {
             putExtra(WebViewActivity.EXTRA_PROFILE_ID, profile.id)
             putExtra(WebViewActivity.EXTRA_PROFILE_NAME, profile.name)
             putExtra(WebViewActivity.EXTRA_URL, profile.url)

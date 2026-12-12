@@ -42,6 +42,26 @@ Batasan lain:
   oleh profil baru yang memakai slot itu.
 - `setDataDirectorySuffix` butuh API 28+, jadi minSdk 28.
 
+## Perbaikan isolasi: subclass Activity, bukan alias
+
+Tes v0.2.0 di HP membuktikan isolasi WebView **tidak jalan**: dua
+profil Gemini tersambung ke akun yang sama. Akar masalahnya:
+`android:process` pada `<activity-alias>` adalah atribut invalid yang
+diam-diam diabaikan Android — alias tidak bisa punya proses berbeda
+dari `targetActivity`-nya. Semua slot jalan di proses main,
+`setDataDirectorySuffix` tidak pernah terpasang, dan semua profil
+berbagi profil WebView default yang sama.
+
+Di branch ini tiap slot adalah **subclass Activity nyata**
+(`WebSlot1Activity` … `WebSlot20Activity`): flavor webview
+mendeklarasikannya dengan `android:process=":web<N>"` sehingga
+direktori data per slot benar-benar terpisah, flavor gecko tanpa
+proses terpisah (satu runtime, isolasi `contextId` — lihat bawah).
+Judul layar profil menampilkan nomor slot dan logcat tag
+`ScloneSlot` mencatat slot + nama proses (+ `contextId` di Gecko)
+supaya isolasi bisa diverifikasi saat tes. Perbaikan yang sama perlu
+dibawa ke `main` agar varian WebView utama ikut benar.
+
 ## Navigasi & login (Part 2a, v0.2.0)
 
 - Navigasi `http`/`https` **selalu tetap di dalam WebView slot ini**,
@@ -93,8 +113,8 @@ GeckoView**:
   `:socket`, …) yang akan bentrok bila banyak proses induk berjalan.
 
 Jadi varian Gecko memakai mekanisme container resmi GeckoView: **satu
-runtime di proses utama** (20 alias slot diarahkan kembali ke proses
-utama lewat manifest overlay flavor), dan tiap slot memakai
+runtime di proses utama** (20 subclass Activity slot dideklarasikan
+tanpa proses terpisah di manifest flavor gecko), dan tiap slot memakai
 `GeckoSessionSettings.contextId("slot<N>")`. Menurut dokumentasi dan
 source GeckoView, `contextId` mempartisi cookie jar dan mengisolasi
 penyimpanan web (cookie, localStorage, IndexedDB, cache) antar sesi;

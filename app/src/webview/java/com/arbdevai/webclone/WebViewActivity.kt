@@ -9,6 +9,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import android.os.Environment
 import android.os.Message
 import android.view.View
@@ -33,7 +34,7 @@ import java.net.URLDecoder
 
 /**
  * Satu-satunya Activity yang memakai WebView. Selalu berjalan di proses
- * `:web<N>` (melewati activity-alias slot), jadi di proses ini
+ * `:web<N>` (subclass WebSlot<N>Activity), jadi di proses ini
  * [WebCloneApp] sudah memasang `setDataDirectorySuffix("slot<N>")`
  * sebelum WebView pertama dibuat.
  *
@@ -54,7 +55,7 @@ import java.net.URLDecoder
  *   WebView tertanam (disallowed_useragent). Versi Chrome tetap
  *   mengikuti WebView HP, bukan hardcode.
  */
-class WebViewActivity : Activity() {
+open class WebViewActivity : Activity() {
 
     companion object {
         const val EXTRA_PROFILE_ID = "profile_id"
@@ -78,8 +79,15 @@ class WebViewActivity : Activity() {
 
         val profileName = intent.getStringExtra(EXTRA_PROFILE_NAME) ?: "Sclone"
         startUrl = intent.getStringExtra(EXTRA_URL) ?: "https://"
-
-        findViewById<TextView>(R.id.webview_title).text = profileName
+        val slot = intent.getIntExtra(EXTRA_SLOT, -1)
+        // Indikator tes isolasi: judul menampilkan slot, logcat
+        // menampilkan proses. Slot benar = proses ":web<slot>".
+        Log.i(
+            "ScloneSlot",
+            "webview slot=$slot process=${android.app.Application.getProcessName()}"
+        )
+        findViewById<TextView>(R.id.webview_title).text =
+            if (slot > 0) "$profileName • slot $slot" else profileName
         findViewById<Button>(R.id.close_button).setOnClickListener { finish() }
         // Satu-satunya jalan keluar ke browser: aksi eksplisit user.
         findViewById<Button>(R.id.browser_button).setOnClickListener {
