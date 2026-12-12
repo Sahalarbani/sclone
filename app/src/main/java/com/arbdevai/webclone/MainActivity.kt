@@ -6,13 +6,19 @@ import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
@@ -21,13 +27,24 @@ import android.widget.Toast
  * Proses main. TIDAK PERNAH membuat WebView — hanya daftar profil,
  * buat/hapus profil, dan me-launch subclass Activity slot profil itu.
  * Semua data web tinggal di proses `:web<N>` masing-masing.
+ *
+ * UI Bagian 1: design system light, ikon brand/simbol dibundel offline,
+ * navbar floating 3 tab (Profil/Layanan/Debug) dengan tab switching nyata
+ * dalam satu activity. Tab Layanan & Debug masih placeholder berikon
+ * (diisi tahap berikutnya).
  */
 class MainActivity : Activity() {
 
+    private enum class Tab { PROFILES, SERVICES, DEBUG }
+
     private lateinit var store: ProfileStore
     private lateinit var listView: ListView
-    private lateinit var emptyView: TextView
+    private lateinit var emptyView: View
+    private lateinit var searchInput: EditText
+    private lateinit var searchClear: ImageButton
     private var profiles: List<Profile> = emptyList()
+    private var visibleProfiles: List<Profile> = emptyList()
+    private var currentTab = Tab.PROFILES
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -35,12 +52,32 @@ class MainActivity : Activity() {
         store = ProfileStore(this)
         listView = findViewById(R.id.profile_list)
         emptyView = findViewById(R.id.empty_view)
+        searchInput = findViewById(R.id.search_input)
+        searchClear = findViewById(R.id.search_clear)
+
         findViewById<Button>(R.id.add_button).setOnClickListener { showServicePicker() }
-        listView.setOnItemClickListener { _, _, position, _ -> openProfile(profiles[position]) }
+        listView.setOnItemClickListener { _, _, position, _ ->
+            openProfile(visibleProfiles[position])
+        }
         listView.setOnItemLongClickListener { _, _, position, _ ->
-            confirmDelete(profiles[position])
+            confirmDelete(visibleProfiles[position])
             true
         }
+        searchInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                searchClear.visibility =
+                    if (s.isNullOrEmpty()) View.GONE else View.VISIBLE
+                applyFilter()
+            }
+        })
+        searchClear.setOnClickListener { searchInput.setText("") }
+
+        findViewById<View>(R.id.tab_profiles).setOnClickListener { selectTab(Tab.PROFILES) }
+        findViewById<View>(R.id.tab_services).setOnClickListener { selectTab(Tab.SERVICES) }
+        findViewById<View>(R.id.tab_debug).setOnClickListener { selectTab(Tab.DEBUG) }
+        selectTab(Tab.PROFILES)
     }
 
     override fun onResume() {
@@ -48,20 +85,97 @@ class MainActivity : Activity() {
         refresh()
     }
 
+    private fun selectTab(tab: Tab) {
+        currentTab = tab
+        findViewById<View>(R.id.section_profiles).visibility =
+            if (tab == Tab.PROFILES) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.section_services).visibility =
+            if (tab == Tab.SERVICES) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.section_debug).visibility =
+            if (tab == Tab.DEBUG) View.VISIBLE else View.GONE
+        styleTab(R.id.tab_profiles_pill, R.id.tab_profiles_icon, R.id.tab_profiles_label,
+            tab == Tab.PROFILES)
+        styleTab(R.id.tab_services_pill, R.id.tab_services_icon, R.id.tab_services_label,
+            tab == Tab.SERVICES)
+        styleTab(R.id.tab_debug_pill, R.id.tab_debug_icon, R.id.tab_debug_label,
+            tab == Tab.DEBUG)
+        if (tab == Tab.DEBUG) refreshDebugInfo()
+    }
+
+    private fun styleTab(pillId: Int, iconId: Int, labelId: Int, active: Boolean) {
+        findViewById<View>(pillId).background =
+            if (active) getDrawable(R.drawable.bg_tab_active) else null
+        val color = getColor(if (active) R.color.accent else R.color.ink_secondary)
+        findViewById<ImageView>(iconId).setColorFilter(color)
+        findViewById<TextView>(labelId).setTextColor(color)
+    }
+
+    private fun refreshDebugInfo() {
+        val version = try {
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
+        } catch (_: Exception) {
+            "?"
+        }
+        findViewById<TextView>(R.id.debug_info).text =
+            "Aplikasi: ${getString(R.string.app_name)} $version\n" +
+                "Package: $packageName\n" +
+                "Profil: ${profiles.size} dari ${ProfileStore.MAX_SLOTS} slot"
+    }
+
     private fun refresh() {
         profiles = store.list()
-        listView.adapter = ProfileAdapter(profiles)
-        emptyView.visibility = if (profiles.isEmpty()) View.VISIBLE else View.GONE
-        listView.visibility = if (profiles.isEmpty()) View.GONE else View.VISIBLE
+        findViewById<TextView>(R.id.slot_chip_text).text =
+            "${profiles.size}/${ProfileStore.MAX_SLOTS} slot terpakai"
+        applyFilter()
+        if (currentTab == Tab.DEBUG) refreshDebugInfo()
+    }
+
+    private fun applyFilter() {
+        val query = searchInput.text.toString().trim().lowercase()
+        visibleProfiles = if (query.isEmpty()) {
+            profiles
+        } else {
+            profiles.filter { profile ->
+                val service = Services.byKey(profile.serviceKey)
+                profile.name.lowercase().contains(query) ||
+                    (service?.name?.lowercase()?.contains(query) == true) ||
+                    domainOf(profile.url).lowercase().contains(query)
+            }
+        }
+        listView.adapter = ProfileAdapter(visibleProfiles)
+        val empty = visibleProfiles.isEmpty()
+        emptyView.visibility = if (empty) View.VISIBLE else View.GONE
+        listView.visibility = if (empty) View.GONE else View.VISIBLE
+        if (empty) {
+            val searching = query.isNotEmpty()
+            findViewById<ImageView>(R.id.empty_icon).setImageResource(
+                if (searching) R.drawable.ic_search else R.drawable.ic_person_add,
+            )
+            findViewById<TextView>(R.id.empty_title).setText(
+                if (searching) R.string.main_no_result_title else R.string.main_empty_title,
+            )
+            findViewById<TextView>(R.id.empty_desc).setText(
+                if (searching) R.string.main_no_result else R.string.main_empty,
+            )
+        }
     }
 
     private fun showServicePicker() {
-        val names = Services.ALL.map { it.name }.toTypedArray()
-        AlertDialog.Builder(this)
+        val list = ListView(this).apply {
+            divider = null
+            adapter = ServiceAdapter(Services.ALL)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setIcon(R.drawable.ic_apps)
             .setTitle("Pilih layanan")
-            .setItems(names) { _, which -> showAddDialog(Services.ALL[which]) }
+            .setView(list)
             .setNegativeButton("Batal", null)
-            .show()
+            .create()
+        list.setOnItemClickListener { _, _, position, _ ->
+            dialog.dismiss()
+            showAddDialog(Services.ALL[position])
+        }
+        dialog.show()
     }
 
     private fun showAddDialog(service: Service) {
@@ -71,6 +185,7 @@ class MainActivity : Activity() {
         nameInput.setText(service.name)
         urlInput.setText(service.url)
         AlertDialog.Builder(this)
+            .setIcon(service.iconRes)
             .setTitle("Profil baru — ${service.name}")
             .setView(view)
             .setPositiveButton("Buat") { _, _ ->
@@ -107,11 +222,11 @@ class MainActivity : Activity() {
         // android:process di alias diabaikan Android — bug v0.2.0).
         // Nama class HARUS package class eksplisit, bukan packageName:
         // flavor gecko applicationId-nya com.arbdevai.webclone.gecko,
-        // sedangkan class slot tetap com.arbdevai.webclone.WebSlot<N>Activity.
-        // Memakai "$packageName.WebSlot..." membuat Gecko mencari class
-        // yang tidak ada (bug 0.2.0-gecko, toast Unable to find explicit
-        // activity class). Argumen pertama ComponentName tetap packageName
-        // (applicationId flavor yang terinstall).
+        // sedangkan class slot tetap di package class yang sama dengan
+        // MainActivity ini. Memakai nama class dari packageName membuat
+        // Gecko mencari class yang tidak ada (bug 0.2.0-gecko, toast
+        // Unable to find explicit activity class). Argumen pertama
+        // ComponentName tetap packageName (applicationId flavor).
         val component = ComponentName(
             packageName,
             "com.arbdevai.webclone.WebSlot${profile.slot}Activity",
@@ -131,6 +246,7 @@ class MainActivity : Activity() {
 
     private fun confirmDelete(profile: Profile) {
         AlertDialog.Builder(this)
+            .setIcon(R.drawable.ic_delete)
             .setTitle("Hapus profil?")
             .setMessage(
                 "${profile.name} (slot ${profile.slot}) akan dihapus beserta datanya sebisanya. " +
@@ -159,6 +275,45 @@ class MainActivity : Activity() {
             .show()
     }
 
+    private fun domainOf(url: String): String =
+        try {
+            Uri.parse(url).host ?: url
+        } catch (_: Exception) {
+            url
+        }
+
+    /**
+     * Tile ikon layanan: logo brand asli di atas tile warna brand sangat
+     * muda; ikon simbol putih di atas tile warna brand solid.
+     */
+    private fun applyServiceTile(tile: FrameLayout, icon: ImageView, service: Service?) {
+        val brand = Color.parseColor(service?.colorHex ?: "#64748B")
+        val isBrand = service?.isBrandIcon == true
+        tile.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 16f * resources.displayMetrics.density
+            setColor(if (isBrand) lighten(brand) else brand)
+        }
+        icon.setImageResource(service?.iconRes ?: R.drawable.ic_language)
+        if (isBrand) {
+            icon.clearColorFilter()
+        } else {
+            icon.setColorFilter(Color.WHITE)
+        }
+        icon.contentDescription = service?.name
+    }
+
+    /** Campur warna brand dengan putih (tile muda untuk logo asli). */
+    private fun lighten(color: Int): Int {
+        val ratio = 0.88f
+        fun mix(channel: Int) = (channel + (255 - channel) * ratio).toInt()
+        return Color.rgb(
+            mix(Color.red(color)),
+            mix(Color.green(color)),
+            mix(Color.blue(color)),
+        )
+    }
+
     private inner class ProfileAdapter(items: List<Profile>) :
         ArrayAdapter<Profile>(this, 0, items) {
 
@@ -167,16 +322,32 @@ class MainActivity : Activity() {
                 ?: LayoutInflater.from(context).inflate(R.layout.item_profile, parent, false)
             val profile = getItem(position) ?: return view
             val service = Services.byKey(profile.serviceKey)
-            val tile = view.findViewById<TextView>(R.id.tile_letter)
-            tile.text = service?.letter ?: "?"
-            val bg = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.parseColor(service?.colorHex ?: "#64748B"))
-            }
-            tile.background = bg
+            applyServiceTile(
+                view.findViewById(R.id.tile),
+                view.findViewById(R.id.tile_icon),
+                service,
+            )
             view.findViewById<TextView>(R.id.profile_name).text = profile.name
-            view.findViewById<TextView>(R.id.profile_url).text = profile.url
+            view.findViewById<TextView>(R.id.profile_domain).text = domainOf(profile.url)
             view.findViewById<TextView>(R.id.profile_slot).text = "Slot ${profile.slot}"
+            return view
+        }
+    }
+
+    private inner class ServiceAdapter(items: List<Service>) :
+        ArrayAdapter<Service>(this, 0, items) {
+
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val view = convertView
+                ?: LayoutInflater.from(context).inflate(R.layout.item_service, parent, false)
+            val service = getItem(position) ?: return view
+            applyServiceTile(
+                view.findViewById(R.id.service_tile),
+                view.findViewById(R.id.service_icon),
+                service,
+            )
+            view.findViewById<TextView>(R.id.service_name).text = service.name
+            view.findViewById<TextView>(R.id.service_domain).text = domainOf(service.url)
             return view
         }
     }

@@ -1,48 +1,269 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:padding="16dp">
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/bg">
 
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="@string/app_name"
-        android:textSize="24sp"
-        android:textStyle="bold" />
+    <!-- ===== Tab Profil ===== -->
+    <LinearLayout
+        android:id="@+id/section_profiles"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingStart="20dp" android:paddingEnd="20dp"
+        android:paddingTop="24dp" android:paddingBottom="104dp">
 
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:text="@string/main_subtitle"
-        android:textSize="14sp" />
+        <LinearLayout
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center_vertical" android:orientation="horizontal">
+            <ImageView
+                android:layout_width="48dp" android:layout_height="48dp"
+                android:contentDescription="@string/app_name"
+                android:src="@drawable/ic_webclone" />
+            <LinearLayout
+                android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_marginStart="14dp" android:layout_weight="1"
+                android:orientation="vertical">
+                <TextView style="@style/Text.Title"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/app_name" />
+                <TextView style="@style/Text.Subtitle"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp" android:text="@string/main_subtitle" />
+            </LinearLayout>
+        </LinearLayout>
 
-    <ListView
-        android:id="@+id/profile_list"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_marginTop="16dp"
-        android:layout_weight="1"
-        android:divider="@android:color/darker_gray"
-        android:dividerHeight="1dp" />
+        <LinearLayout
+            android:id="@+id/slot_chip"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="16dp" android:background="@drawable/bg_pill"
+            android:gravity="center_vertical" android:orientation="horizontal"
+            android:paddingStart="12dp" android:paddingEnd="12dp"
+            android:paddingTop="7dp" android:paddingBottom="7dp">
+            <ImageView
+                android:layout_width="16dp" android:layout_height="16dp"
+                android:src="@drawable/ic_layers" android:tint="@color/accent" />
+            <TextView
+                android:id="@+id/slot_chip_text"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="7dp" android:textColor="@color/accent"
+                android:textSize="13sp" android:textStyle="bold" />
+        </LinearLayout>
 
-    <TextView
-        android:id="@+id/empty_view"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:gravity="center"
-        android:text="@string/main_empty"
-        android:textSize="15sp"
-        android:visibility="gone" />
+        <LinearLayout
+            android:layout_width="match_parent" android:layout_height="54dp"
+            android:layout_marginTop="16dp" android:background="@drawable/bg_search"
+            android:gravity="center_vertical" android:orientation="horizontal"
+            android:paddingStart="16dp" android:paddingEnd="8dp">
+            <ImageView
+                android:layout_width="22dp" android:layout_height="22dp"
+                android:src="@drawable/ic_search" android:tint="@color/ink_secondary" />
+            <EditText
+                android:id="@+id/search_input"
+                android:layout_width="0dp" android:layout_height="match_parent"
+                android:layout_marginStart="10dp" android:layout_weight="1"
+                android:background="@null" android:hint="@string/hint_search"
+                android:imeOptions="actionSearch" android:inputType="text"
+                android:maxLines="1" android:textColor="@color/ink"
+                android:textColorHint="@color/ink_tertiary" android:textSize="15sp" />
+            <ImageButton
+                android:id="@+id/search_clear"
+                android:layout_width="40dp" android:layout_height="40dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/cd_clear_search"
+                android:padding="9dp" android:src="@drawable/ic_close"
+                android:tint="@color/ink_secondary" android:visibility="gone" />
+        </LinearLayout>
 
-    <Button
-        android:id="@+id/add_button"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:text="@string/add_profile" />
+        <FrameLayout
+            android:layout_width="match_parent" android:layout_height="0dp"
+            android:layout_marginTop="16dp" android:layout_weight="1">
+            <ListView
+                android:id="@+id/profile_list"
+                android:layout_width="match_parent" android:layout_height="match_parent"
+                android:clipToPadding="false" android:divider="@android:color/transparent"
+                android:dividerHeight="12dp" android:paddingBottom="4dp"
+                android:scrollbars="none" />
+            <LinearLayout
+                android:id="@+id/empty_view"
+                android:layout_width="match_parent" android:layout_height="match_parent"
+                android:gravity="center" android:orientation="vertical"
+                android:padding="24dp" android:visibility="gone">
+                <FrameLayout
+                    android:layout_width="84dp" android:layout_height="84dp"
+                    android:background="@drawable/bg_icon_circle">
+                    <ImageView
+                        android:id="@+id/empty_icon"
+                        android:layout_width="40dp" android:layout_height="40dp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/ic_person_add" android:tint="@color/accent" />
+                </FrameLayout>
+                <TextView
+                    android:id="@+id/empty_title" style="@style/Text.Section"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp" android:gravity="center"
+                    android:text="@string/main_empty_title" />
+                <TextView
+                    android:id="@+id/empty_desc" style="@style/Text.Body"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp" android:gravity="center"
+                    android:text="@string/main_empty" />
+            </LinearLayout>
+        </FrameLayout>
 
-</LinearLayout>
+        <Button
+            android:id="@+id/add_button"
+            android:layout_width="match_parent" android:layout_height="56dp"
+            android:layout_marginTop="16dp" android:background="@drawable/bg_button_primary"
+            android:drawableStart="@drawable/ic_add" android:drawablePadding="10dp"
+            android:drawableTint="@color/white" android:gravity="center"
+            android:text="@string/add_profile" android:textAllCaps="false"
+            android:textColor="@color/white" android:textSize="16sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- ===== Tab Layanan (placeholder Bagian 1) ===== -->
+    <LinearLayout
+        android:id="@+id/section_services"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:gravity="center" android:orientation="vertical"
+        android:padding="32dp" android:paddingBottom="120dp"
+        android:visibility="gone">
+        <FrameLayout
+            android:layout_width="88dp" android:layout_height="88dp"
+            android:background="@drawable/bg_icon_circle">
+            <ImageView
+                android:layout_width="42dp" android:layout_height="42dp"
+                android:layout_gravity="center"
+                android:src="@drawable/ic_grid_view" android:tint="@color/accent" />
+        </FrameLayout>
+        <TextView style="@style/Text.Section"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="20dp" android:gravity="center"
+            android:text="@string/services_placeholder_title" />
+        <TextView style="@style/Text.Body"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:gravity="center"
+            android:lineSpacingMultiplier="1.3"
+            android:text="@string/services_placeholder" />
+    </LinearLayout>
+
+    <!-- ===== Tab Debug (placeholder Bagian 1, info nyata) ===== -->
+    <LinearLayout
+        android:id="@+id/section_debug"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingStart="20dp" android:paddingEnd="20dp"
+        android:paddingTop="24dp" android:paddingBottom="104dp"
+        android:visibility="gone">
+        <LinearLayout
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center_vertical" android:orientation="horizontal">
+            <FrameLayout
+                android:layout_width="48dp" android:layout_height="48dp"
+                android:background="@drawable/bg_icon_circle">
+                <ImageView
+                    android:layout_width="26dp" android:layout_height="26dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_bug_report" android:tint="@color/accent" />
+            </FrameLayout>
+            <TextView style="@style/Text.Title"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="14dp" android:text="@string/tab_debug" />
+        </LinearLayout>
+        <LinearLayout
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="20dp" android:background="@drawable/bg_card"
+            android:orientation="vertical" android:padding="18dp">
+            <LinearLayout
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:gravity="center_vertical" android:orientation="horizontal">
+                <ImageView
+                    android:layout_width="22dp" android:layout_height="22dp"
+                    android:src="@drawable/ic_info" android:tint="@color/accent" />
+                <TextView style="@style/Text.CardTitle"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:text="@string/debug_placeholder_title" />
+            </LinearLayout>
+            <TextView
+                android:id="@+id/debug_info" style="@style/Text.Body"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="12dp" android:lineSpacingMultiplier="1.35" />
+            <TextView style="@style/Text.Caption"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="@string/debug_placeholder" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- ===== Navbar floating ===== -->
+    <LinearLayout
+        android:id="@+id/navbar"
+        android:layout_width="match_parent" android:layout_height="76dp"
+        android:layout_gravity="bottom" android:layout_margin="16dp"
+        android:background="@drawable/bg_navbar" android:elevation="10dp"
+        android:orientation="horizontal" android:padding="8dp">
+
+            <LinearLayout
+                android:id="@+id/tab_profiles"
+                android:layout_width="0dp" android:layout_height="match_parent"
+                android:layout_weight="1" android:gravity="center"
+                android:orientation="vertical" android:padding="6dp"
+                android:clickable="true" android:focusable="true">
+                <LinearLayout
+                    android:id="@+id/tab_profiles_pill"
+                    android:layout_width="56dp" android:layout_height="30dp"
+                    android:gravity="center" android:orientation="horizontal">
+                    <ImageView
+                        android:id="@+id/tab_profiles_icon"
+                        android:layout_width="22dp" android:layout_height="22dp"
+                        android:src="@drawable/ic_person" />
+                </LinearLayout>
+                <TextView
+                    android:id="@+id/tab_profiles_label" style="@style/Text.TabLabel"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp" android:text="@string/tab_profiles" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/tab_services"
+                android:layout_width="0dp" android:layout_height="match_parent"
+                android:layout_weight="1" android:gravity="center"
+                android:orientation="vertical" android:padding="6dp"
+                android:clickable="true" android:focusable="true">
+                <LinearLayout
+                    android:id="@+id/tab_services_pill"
+                    android:layout_width="56dp" android:layout_height="30dp"
+                    android:gravity="center" android:orientation="horizontal">
+                    <ImageView
+                        android:id="@+id/tab_services_icon"
+                        android:layout_width="22dp" android:layout_height="22dp"
+                        android:src="@drawable/ic_grid_view" />
+                </LinearLayout>
+                <TextView
+                    android:id="@+id/tab_services_label" style="@style/Text.TabLabel"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp" android:text="@string/tab_services" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/tab_debug"
+                android:layout_width="0dp" android:layout_height="match_parent"
+                android:layout_weight="1" android:gravity="center"
+                android:orientation="vertical" android:padding="6dp"
+                android:clickable="true" android:focusable="true">
+                <LinearLayout
+                    android:id="@+id/tab_debug_pill"
+                    android:layout_width="56dp" android:layout_height="30dp"
+                    android:gravity="center" android:orientation="horizontal">
+                    <ImageView
+                        android:id="@+id/tab_debug_icon"
+                        android:layout_width="22dp" android:layout_height="22dp"
+                        android:src="@drawable/ic_bug_report" />
+                </LinearLayout>
+                <TextView
+                    android:id="@+id/tab_debug_label" style="@style/Text.TabLabel"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp" android:text="@string/tab_debug" />
+            </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

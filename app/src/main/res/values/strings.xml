@@ -1,10 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Sclone</string>
-    <string name="main_subtitle">Tiap profil = satu akun di proses dan profil WebView sendiri. Tahan lama profil untuk menghapus.</string>
-    <string name="main_empty">Belum ada profil.\nTap “Tambah profil” untuk membuat akun pertama.</string>
-    <string name="add_profile">Tambah profil</string>
+    <string name="main_subtitle">Tiap profil = satu akun di proses dan profil WebView sendiri.</string>
+    <string name="main_empty_title">Belum ada profil</string>
+    <string name="main_empty">Buat profil pertama untuk membuka layanan dengan akun terpisah.</string>
+    <string name="main_no_result_title">Tidak ada hasil</string>
+    <string name="main_no_result">Tidak ada profil yang cocok dengan pencarianmu.</string>
+    <string name="add_profile">Profil baru</string>
     <string name="hint_name">Nama profil</string>
     <string name="hint_url">URL (mis. https://chatgpt.com)</string>
+    <string name="hint_search">Cari profil atau layanan</string>
     <string name="close">Tutup</string>
+    <string name="tab_profiles">Profil</string>
+    <string name="tab_services">Layanan</string>
+    <string name="tab_debug">Debug</string>
+    <string name="services_placeholder_title">Katalog layanan</string>
+    <string name="services_placeholder">Daftar layanan untuk membuat profil baru akan tampil di sini pada tahap berikutnya. Sementara itu, buat profil lewat tombol Profil baru di tab Profil.</string>
+    <string name="debug_placeholder_title">Info debug</string>
+    <string name="debug_placeholder">Detail teknis dan alat diagnosis akan tampil di sini pada tahap berikutnya.</string>
+    <string name="profile_ready">Siap dibuka</string>
+    <string name="cd_clear_search">Hapus pencarian</string>
+    <string name="cd_open_profile">Buka profil</string>
 </resources>
