@@ -11,8 +11,8 @@ android {
         applicationId = "com.arbdevai.webclone"
         minSdk = 28
         targetSdk = 34
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 4
+        versionName = "0.3.0"
     }
 
     // Dua engine untuk dibandingkan, UI + daftar layanan + slot sama:
@@ -28,11 +28,11 @@ android {
         create("gecko") {
             dimension = "engine"
             applicationIdSuffix = ".gecko"
-            // 0.2.1-gecko: fix profil tidak bisa dibuka (nama class slot
-            // dibangun dari packageName flavor). Flavor webview tetap
-            // 0.2.0 / versionCode 2, perilakunya tidak diubah.
-            versionCode = 3
-            versionName = "0.2.1"
+            // 0.3.0-gecko: UI light baru + ikon brand + navbar modern +
+            // menu Debug/log (rombak UI Bagian 1-2), sejajar flavor
+            // webview 0.3.0 / versionCode 4 di defaultConfig.
+            versionCode = 4
+            versionName = "0.3.0"
             versionNameSuffix = "-gecko"
             // GeckoView arm64 saja supaya APK tidak meledak oleh ABI lain.
             // Konsekuensi: varian ini tidak jalan di HP 32-bit.

@@ -27,6 +27,12 @@ jobs:
       - name: Verify slot component names (source)
         run: python3 scripts/verify_slot_components.py
 
+      # Guard bug isolasi v0.1.0/v0.2.0 (dari main): 20 activity slot
+      # nyata per flavor (webview :web<N>, gecko tanpa proses terpisah),
+      # nol activity-alias ber-process, subclass + suffix/contextId ada.
+      - name: Verify manifest isolation guard (source)
+        run: python3 scripts/verify_manifest.py
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -50,8 +56,8 @@ jobs:
       - name: Rename APKs
         run: |
           mkdir -p out
-          cp app/build/outputs/apk/webview/debug/app-webview-debug.apk out/Sclone-v0.2.0-debug.apk
-          cp app/build/outputs/apk/gecko/debug/app-gecko-debug.apk out/Sclone-Gecko-v0.2.1-debug.apk
+          cp app/build/outputs/apk/webview/debug/app-webview-debug.apk out/Sclone-v0.3.0-debug.apk
+          cp app/build/outputs/apk/gecko/debug/app-gecko-debug.apk out/Sclone-Gecko-v0.3.0-debug.apk
           ls -la out
 
       # Guard yang sama di APK hasil build: class slot harus ada di dex
@@ -59,14 +65,14 @@ jobs:
       - name: Verify slot component names (APKs)
         run: >-
           python3 scripts/verify_slot_components.py
-          out/Sclone-v0.2.0-debug.apk
-          out/Sclone-Gecko-v0.2.1-debug.apk
+          out/Sclone-v0.3.0-debug.apk
+          out/Sclone-Gecko-v0.3.0-debug.apk
 
       - name: Upload WebView debug APK
         uses: actions/upload-artifact@v4
         with:
           name: sclone-debug-${{ github.sha }}
-          path: out/Sclone-v0.2.0-debug.apk
+          path: out/Sclone-v0.3.0-debug.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -74,6 +80,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: sclone-gecko-debug-${{ github.sha }}
-          path: out/Sclone-Gecko-v0.2.1-debug.apk
+          path: out/Sclone-Gecko-v0.3.0-debug.apk
           if-no-files-found: error
           retention-days: 14

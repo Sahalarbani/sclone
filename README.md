@@ -1,11 +1,15 @@
 # Sclone
 
 > Nama tampil aplikasi: **Sclone** (sejak v0.2.0). Package tetap
-> `com.arbdevai.webclone` dan repo tetap `arbdevai/webclone` untuk
-> sekarang, supaya update menimpa versi sebelumnya dan data
-> slot/profil tidak hilang. Rename total (package/repo) belum
-> dilakukan; itu bisa dilakukan terpisah, dengan konsekuensi
-> terinstall sebagai aplikasi baru.
+> `com.arbdevai.webclone` (flavor gecko: `com.arbdevai.webclone.gecko`)
+> supaya update menimpa versi sebelumnya dan data slot/profil tidak
+> hilang. Repo: `Sahalarbani/sclone`. Rename package belum dilakukan;
+> itu bisa dilakukan terpisah, dengan konsekuensi terinstall sebagai
+> aplikasi baru.
+>
+> **v0.3.0 / 0.3.0-gecko** (versionCode 4, kedua flavor): rombak UI tema
+> light + ikon brand asli + navbar modern + menu Debug/log, dan dua
+> flavor (webview + gecko) sekarang sama-sama ada di branch `main`.
 
 Multi-akun web yang **beneran terisolasi** — bukan cookie-swap.
 
@@ -20,6 +24,48 @@ tidak ada import/export cookie sama sekali.
 Dibuat sebagai jawaban atas bedah `ngewed clone 0.3.8`, yang ternyata
 hanya menukar cookie di satu WebView bersama (lihat
 `docs/ngewed-analysis.md` — ringkasan, bukan kode).
+
+## UI v0.3.0: tema light, ikon brand, navbar modern
+
+Rombak UI (Bagian 1-2, dirilis sebagai v0.3.0) mengganti tampilan lama
+dengan design system **light**: latar putih solid, teks gelap, aksen
+biru, tanpa glass/navy. Navigasi utama adalah **navbar floating 3 tab**
+di bawah — **Profil** (daftar profil + pencarian), **Layanan** (grid
+layanan berkategori AI / Sosial / Custom + pencarian), dan **Debug**
+(info aplikasi/engine + log). Layar profil memakai top bar modern
+(ikon layanan, nama profil, badge slot, host, menu berikon).
+
+### Ikon layanan
+
+Semua ikon dibundel offline sebagai vector drawable; rincian sumber +
+lisensi lengkap ada di `docs/ICONS.md`.
+
+- **10 ikon brand asli** dari [Simple Icons](https://simpleicons.org)
+  (lisensi **CC0 1.0**): Claude, Gemini, ElevenLabs, Suno, Instagram,
+  Facebook, TikTok, YouTube, X, dan Threads. Logo/nama brand tetap
+  milik pemilik brand masing-masing; ikon dipakai hanya untuk menandai
+  layanan tujuan profil.
+- **Tile simbol** (tile warna brand + ikon simbol, bukan logo tiruan)
+  untuk layanan yang **tidak tersedia di Simple Icons** saat dicek
+  2026-12-12: ChatGPT (slug `openai`/`chatgpt` 404), Muse AI (tidak
+  ada), Flow (tidak ada brand icon tersendiri), Manus (404), Dola
+  (404), dan Situs custom (bukan brand).
+- **Ikon UI** (navigasi, menu, error, izin, Debug) dari **Material
+  Symbols** Google, lisensi **Apache-2.0**.
+
+### Menu Debug & log
+
+Tab **Debug** menampilkan info aplikasi (nama, versi, package, engine
+— versi WebView/Chromium di flavor webview, versi GeckoView + status
+runtime di flavor gecko — dan slot terpakai) serta log aktivitas
+aplikasi lintas proses (maks 500 entri terbaru; tiap proses slot
+menulis file log-nya sendiri, layar Debug menggabungkannya). Log bisa
+difilter per kategori (Slot/Navigasi/Error), disalin, dan dibersihkan.
+
+Jaminan privasi log: **cookie, token, dan password tidak pernah
+dicatat**, dan URL hanya dicatat sebagai host/path — **query dan
+fragment URL selalu dibuang** sebelum ditulis (termasuk saat menyalin
+URL dari menu profil).
 
 ## Batas yang jujur
 
@@ -59,8 +105,11 @@ direktori data per slot benar-benar terpisah, flavor gecko tanpa
 proses terpisah (satu runtime, isolasi `contextId` — lihat bawah).
 Judul layar profil menampilkan nomor slot dan logcat tag
 `ScloneSlot` mencatat slot + nama proses (+ `contextId` di Gecko)
-supaya isolasi bisa diverifikasi saat tes. Perbaikan yang sama perlu
-dibawa ke `main` agar varian WebView utama ikut benar.
+supaya isolasi bisa diverifikasi saat tes; tab Debug juga mencatat
+slot/proses yang sama. Perbaikan ini sudah ada di `main` sejak
+v0.3.0 (kedua flavor). Guard CI `scripts/verify_manifest.py` (dari
+main, diadaptasi dua flavor) dan `scripts/verify_slot_components.py`
+menggagalkan build bila pola alias/proses lama muncul lagi.
 
 ## Navigasi & login (Part 2a, v0.2.0)
 
@@ -86,16 +135,19 @@ kebijakan Google saat itu. Jadi login Google tidak dijamin berhasil
 di semua layanan — yang dijamin: navigasinya tidak lagi bocor keluar
 slot, dan session yang berhasil login tersimpan terisolasi per profil.
 
-## Varian Gecko (branch `gecko-variant`, eksperimen perbandingan)
+## Dua flavor di main: WebView + Gecko
 
-Branch ini menambah product flavor kedua supaya engine bisa dibandingkan
-secara adil dengan UI yang sama persis:
+Sejak v0.3.0 kedua product flavor ada di branch `main` (sebelumnya
+gecko dikembangkan di branch `gecko-variant` sebagai eksperimen
+perbandingan; branch itu tidak dihapus), dengan UI yang sama persis
+supaya engine bisa dibandingkan secara adil:
 
-- `webview` — Sclone utama seperti di atas (package
+- `webview` — **Sclone** v0.3.0 / versionCode 4 (package
   `com.arbdevai.webclone`, proses per slot).
-- `gecko` — **Sclone Gecko** (package `com.arbdevai.webclone.gecko`,
-  versionName `0.2.0-gecko`), bisa terinstall berdampingan dengan
-  varian WebView. Artifact CI: `Sclone-Gecko-v0.2.0-debug.apk`.
+  Artifact CI: `Sclone-v0.3.0-debug.apk`.
+- `gecko` — **Sclone Gecko** 0.3.0-gecko / versionCode 4 (package
+  `com.arbdevai.webclone.gecko`), bisa terinstall berdampingan dengan
+  varian WebView. Artifact CI: `Sclone-Gecko-v0.3.0-debug.apk`.
 
 ### Kenapa isolasinya beda dari pola proses-per-slot
 
@@ -142,7 +194,7 @@ Android + satu identitas perangkat.
 - WebAuthn/passkey memakai jalur bawaan GeckoView (GMS FIDO2) apa
   adanya. Statusnya **siap dites** di HP — belum terbukti jalan di
   perangkat target sampai user mencobanya.
-- Fitur disamakan dengan v0.2.0: http/https selalu di dalam slot,
+- Fitur disamakan dengan flavor webview: http/https selalu di dalam slot,
   scheme aplikasi diblokir (intent:// diurai ke fallback), file
   chooser, izin kamera/mic/lokasi, download, progress, back, halaman
   error + coba lagi, restore sesi saat rekreasi.
@@ -150,15 +202,19 @@ Android + satu identitas perangkat.
 ## Build
 
 Build hanya lewat GitHub Actions (`.github/workflows/build.yml`):
-tiap push ke `main`/`gecko-variant` membangun debug APK kedua flavor
-(`assembleWebviewDebug` + `assembleGeckoDebug`) dan mengunggahnya
-sebagai artifact terpisah. Tidak ada build lokal.
+tiap push ke `main`/`gecko-variant` menjalankan kedua guard
+(`verify_slot_components.py` + `verify_manifest.py`), membangun debug
+APK kedua flavor (`assembleWebviewDebug` + `assembleGeckoDebug`),
+memverifikasi komponen slot di APK hasil build, dan mengunggahnya
+sebagai artifact terpisah: `out/Sclone-v0.3.0-debug.apk` dan
+`out/Sclone-Gecko-v0.3.0-debug.apk`. Tidak ada build lokal.
 
 ## Part berikutnya (rencana)
 
 - Part 2a (selesai, v0.2.0): fix navigasi tetap di slot + login Google
   (lihat di atas).
-- Part 2b: rombak UI/UX (ikon layanan, favorit, pencarian), backup
-  profil terenkripsi (bukan cookie mentah), hapus slot yang lebih kuat.
-- Part 3: slot tambahan di atas 20, WebView per-profil user-agent
-  (opsional), mode desktop per profil.
+- Rombak UI (selesai, v0.3.0 / 0.3.0-gecko): tema light, ikon brand
+  asli, navbar modern, menu Debug/log; dua flavor digabung ke `main`.
+- Berikutnya (rencana): backup profil terenkripsi (bukan cookie
+  mentah), hapus slot yang lebih kuat, slot tambahan di atas 20,
+  WebView per-profil user-agent (opsional), mode desktop per profil.
