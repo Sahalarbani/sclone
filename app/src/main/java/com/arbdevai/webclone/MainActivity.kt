@@ -109,6 +109,7 @@ class MainActivity : Activity() {
             putExtra(WebViewActivity.EXTRA_PROFILE_ID, profile.id)
             putExtra(WebViewActivity.EXTRA_PROFILE_NAME, profile.name)
             putExtra(WebViewActivity.EXTRA_URL, profile.url)
+            putExtra(WebViewActivity.EXTRA_SLOT, profile.slot)
         }
         try {
             startActivity(intent)

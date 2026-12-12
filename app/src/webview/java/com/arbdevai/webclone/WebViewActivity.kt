@@ -60,6 +60,7 @@ class WebViewActivity : Activity() {
         const val EXTRA_PROFILE_ID = "profile_id"
         const val EXTRA_PROFILE_NAME = "profile_name"
         const val EXTRA_URL = "url"
+        const val EXTRA_SLOT = "slot"
         private const val FILE_CHOOSER_REQUEST_CODE = 2001
         private const val KEY_WEBVIEW_STATE = "webview_state"
     }

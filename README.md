@@ -66,11 +66,73 @@ kebijakan Google saat itu. Jadi login Google tidak dijamin berhasil
 di semua layanan — yang dijamin: navigasinya tidak lagi bocor keluar
 slot, dan session yang berhasil login tersimpan terisolasi per profil.
 
+## Varian Gecko (branch `gecko-variant`, eksperimen perbandingan)
+
+Branch ini menambah product flavor kedua supaya engine bisa dibandingkan
+secara adil dengan UI yang sama persis:
+
+- `webview` — Sclone utama seperti di atas (package
+  `com.arbdevai.webclone`, proses per slot).
+- `gecko` — **Sclone Gecko** (package `com.arbdevai.webclone.gecko`,
+  versionName `0.2.0-gecko`), bisa terinstall berdampingan dengan
+  varian WebView. Artifact CI: `Sclone-Gecko-v0.2.0-debug.apk`.
+
+### Kenapa isolasinya beda dari pola proses-per-slot
+
+Pola yang diharapkan semula — satu proses per slot, tiap proses
+`GeckoRuntime` dengan direktori profil sendiri — **tidak didukung API
+GeckoView**:
+
+- `GeckoRuntimeSettings` tidak punya API publik untuk direktori/nama
+  profil; argumen `-profile` adalah jalur belakang untuk test, bukan
+  dukungan profil kelas satu.
+- Dokumentasi Mozilla menyatakan hanya satu `GeckoRuntime` dalam satu
+  proses yang diharapkan, karena data profil Gecko tidak bisa dipakai
+  banyak instance sekaligus.
+- Proses anak Gecko memakai nama proses tetap (`:media`, `:gpu`,
+  `:socket`, …) yang akan bentrok bila banyak proses induk berjalan.
+
+Jadi varian Gecko memakai mekanisme container resmi GeckoView: **satu
+runtime di proses utama** (20 alias slot diarahkan kembali ke proses
+utama lewat manifest overlay flavor), dan tiap slot memakai
+`GeckoSessionSettings.contextId("slot<N>")`. Menurut dokumentasi dan
+source GeckoView, `contextId` mempartisi cookie jar dan mengisolasi
+penyimpanan web (cookie, localStorage, IndexedDB, cache) antar sesi;
+hanya sesi dengan ID sama yang berbagi penyimpanan, dan datanya
+persisten. Popup OAuth dibuka sebagai sesi kedua dengan `contextId`
+yang sama. Hapus profil membersihkan data slot lewat
+`StorageController.clearDataForSessionContext`. Aplikasi tetap tidak
+pernah membaca/menyalin cookie antar slot.
+
+Batas jujur: ini isolasi penyimpanan per slot di dalam satu runtime,
+**bukan** isolasi proses seperti varian WebView, dan tetap satu UID
+Android + satu identitas perangkat.
+
+### Catatan varian Gecko
+
+- GeckoView **128.0.20240704121409** (Juli 2024) dari
+  `maven.mozilla.org`, artifact `geckoview-arm64-v8a` saja. Versi ini
+  dipilih karena cocok dengan compileSdk 34 + AGP 8.5.2 + Kotlin
+  2.0.21 proyek; GeckoView yang jauh lebih baru menuntut compileSdk
+  lebih tinggi. Konsekuensi: engine-nya lebih tua — untuk eksperimen
+  perbandingan, bukan pilihan jangka panjang tanpa update toolchain.
+- **arm64-v8a saja**: tidak jalan di HP 32-bit.
+- APK jauh lebih besar dari varian WebView (±2,4 MB) karena engine
+  Firefox ikut dibundel; angka pastinya diukur dari artifact CI.
+- WebAuthn/passkey memakai jalur bawaan GeckoView (GMS FIDO2) apa
+  adanya. Statusnya **siap dites** di HP — belum terbukti jalan di
+  perangkat target sampai user mencobanya.
+- Fitur disamakan dengan v0.2.0: http/https selalu di dalam slot,
+  scheme aplikasi diblokir (intent:// diurai ke fallback), file
+  chooser, izin kamera/mic/lokasi, download, progress, back, halaman
+  error + coba lagi, restore sesi saat rekreasi.
+
 ## Build
 
 Build hanya lewat GitHub Actions (`.github/workflows/build.yml`):
-tiap push ke `main` membangun debug APK dan mengunggahnya sebagai
-artifact. Tidak ada build lokal.
+tiap push ke `main`/`gecko-variant` membangun debug APK kedua flavor
+(`assembleWebviewDebug` + `assembleGeckoDebug`) dan mengunggahnya
+sebagai artifact terpisah. Tidak ada build lokal.
 
 ## Part berikutnya (rencana)
 

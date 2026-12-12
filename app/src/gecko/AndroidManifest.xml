@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Overlay flavor gecko.
+     GeckoView hanya mendukung SATU GeckoRuntime dalam SATU proses
+     (profil Gecko tidak bisa dipakai banyak instance, dan proses anak
+     Gecko memakai nama proses tetap seperti :media/:gpu yang akan
+     bentrok antar proses slot). Karena itu alias slot di varian ini
+     diarahkan kembali ke proses utama, dan isolasi per slot dilakukan
+     lewat GeckoSessionSettings.contextId("slot<N>") yang mempartisi
+     cookie jar + penyimpanan web per slot. Lihat README. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
+    <application>
+        <activity-alias
+            android:name=".WebSlot1"
+            android:exported="false"
+            android:process="com.arbdevai.webclone.gecko"
+            android:targetActivity=".WebViewActivity" />
+        <activity-alias
+            android:name=".WebSlot2"
+            android:exported="false"
+            android:process="com.arbdevai.webclone.gecko"
+            android:targetActivity=".WebViewActivity" />
+        <activity-alias
+            android:name=".WebSlot3"
+            android:exported="false"
+            android:process="com.arbdevai.webclone.gecko"
+            android:targetActivity=".WebViewActivity" />
+        <activity-alias
+            android:name=".WebSlot4"
+            android:exported="false"
+            android:process="com.arbdevai.webclone.gecko"
+            android:targetActivity=".WebViewActivity" />
+        <activity-alias
+            android:name=".WebSlot5"
+            android:exported="false"
+            android:process="com.arbdevai.webclone.gecko"
+            android:targetActivity=".WebViewActivity" />
+        <activity-alias
+            android:name=".WebSlot6"
+            android:exported="false"
+            android:process="com.arbdevai.webclone.gecko"
+            android:targetActivity=".WebViewActivity" />
+        <activity-alias
+            android:name=".WebSlot7"
+            android:exported="false"
+            android:process="com.arbdevai.webclone.gecko"
+            android:targetActivity=".WebViewActivity" />
+        <activity-alias
+            android:name=".WebSlot8"
+            android:exported="false"
+            android:process="com.arbdevai.webclone.gecko"
+            android:targetActivity=".WebViewActivity" />
+        <activity-alias
+            android:name=".WebSlot9"
+            android:exported="false"
+            android:process="com.arbdevai.webclone.gecko"
+            android:targetActivity=".WebViewActivity" />
+        <activity-alias
+            android:name=".WebSlot10"
+            android:exported="false"
+            android:process="com.arbdevai.webclone.gecko"
+            android:targetActivity=".WebViewActivity" />
+        <activity-alias
+            android:name=".WebSlot11"
+            android:exported="false"
+            android:process="com.arbdevai.webclone.gecko"
+            android:targetActivity=".WebViewActivity" />
+        <activity-alias
+            android:name=".WebSlot12"
+            android:exported="false"
+            android:process="com.arbdevai.webclone.gecko"
+            android:targetActivity=".WebViewActivity" />
+        <activity-alias
+            android:name=".WebSlot13"
+            android:exported="false"
+            android:process="com.arbdevai.webclone.gecko"
+            android:targetActivity=".WebViewActivity" />
+        <activity-alias
+            android:name=".WebSlot14"
+            android:exported="false"
+            android:process="com.arbdevai.webclone.gecko"
+            android:targetActivity=".WebViewActivity" />
+        <activity-alias
+            android:name=".WebSlot15"
+            android:exported="false"
+            android:process="com.arbdevai.webclone.gecko"
+            android:targetActivity=".WebViewActivity" />
+        <activity-alias
+            android:name=".WebSlot16"
+            android:exported="false"
+            android:process="com.arbdevai.webclone.gecko"
+            android:targetActivity=".WebViewActivity" />
+        <activity-alias
+            android:name=".WebSlot17"
+            android:exported="false"
+            android:process="com.arbdevai.webclone.gecko"
+            android:targetActivity=".WebViewActivity" />
+        <activity-alias
+            android:name=".WebSlot18"
+            android:exported="false"
+            android:process="com.arbdevai.webclone.gecko"
+            android:targetActivity=".WebViewActivity" />
+        <activity-alias
+            android:name=".WebSlot19"
+            android:exported="false"
+            android:process="com.arbdevai.webclone.gecko"
+            android:targetActivity=".WebViewActivity" />
+        <activity-alias
+            android:name=".WebSlot20"
+            android:exported="false"
+            android:process="com.arbdevai.webclone.gecko"
+            android:targetActivity=".WebViewActivity" />
+    </application>
+
+</manifest>

@@ -2,7 +2,7 @@ name: Build debug APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, gecko-variant]
   workflow_dispatch:
 
 permissions:
@@ -15,7 +15,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -36,19 +36,31 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build debug APK
-        run: ./gradlew assembleDebug --build-cache --parallel --stacktrace
+      - name: Build WebView flavor debug APK
+        run: ./gradlew assembleWebviewDebug --build-cache --parallel --stacktrace
 
-      - name: Rename APK
+      - name: Build Gecko flavor debug APK
+        run: ./gradlew assembleGeckoDebug --build-cache --parallel --stacktrace
+
+      - name: Rename APKs
         run: |
-          cd app/build/outputs/apk/debug
-          mv app-debug.apk Sclone-v0.2.0-debug.apk
-          ls -la
+          mkdir -p out
+          cp app/build/outputs/apk/webview/debug/app-webview-debug.apk out/Sclone-v0.2.0-debug.apk
+          cp app/build/outputs/apk/gecko/debug/app-gecko-debug.apk out/Sclone-Gecko-v0.2.0-debug.apk
+          ls -la out
 
-      - name: Upload debug APK
+      - name: Upload WebView debug APK
         uses: actions/upload-artifact@v4
         with:
           name: sclone-debug-${{ github.sha }}
-          path: app/build/outputs/apk/debug/Sclone-v0.2.0-debug.apk
+          path: out/Sclone-v0.2.0-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Gecko debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: sclone-gecko-debug-${{ github.sha }}
+          path: out/Sclone-Gecko-v0.2.0-debug.apk
           if-no-files-found: error
           retention-days: 14
