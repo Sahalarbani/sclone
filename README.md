@@ -7,9 +7,13 @@
 > itu bisa dilakukan terpisah, dengan konsekuensi terinstall sebagai
 > aplikasi baru.
 >
-> **v0.3.0 / 0.3.0-gecko** (versionCode 4, kedua flavor): rombak UI tema
-> light + ikon brand asli + navbar modern + menu Debug/log, dan dua
-> flavor (webview + gecko) sekarang sama-sama ada di branch `main`.
+> **0.4.0-gecko** (versionCode 6, flavor gecko): paket fitur Gecko —
+> menu profil (tekan lama / titik tiga: Buka/Edit/Duplikat/Hapus data
+> slot/Hapus profil), grid layanan berkategori AI/Sosial/Custom
+> (2 kolom bawaan + toggle daftar persisten, pencarian per section),
+> logo ori berwarna semua layanan bawaan, dan ikon situs custom dari
+> domain user sendiri. Flavor webview dibekukan di v0.3.0
+> (versionCode 4); fokus pengembangan hanya Gecko.
 
 Multi-akun web yang **beneran terisolasi** — bukan cookie-swap.
 
@@ -37,21 +41,17 @@ layanan berkategori AI / Sosial / Custom + pencarian), dan **Debug**
 
 ### Ikon layanan
 
-Semua ikon dibundel offline sebagai vector drawable; rincian sumber +
-lisensi lengkap ada di `docs/ICONS.md`.
-
-- **10 ikon brand asli** dari [Simple Icons](https://simpleicons.org)
-  (lisensi **CC0 1.0**): Claude, Gemini, ElevenLabs, Suno, Instagram,
-  Facebook, TikTok, YouTube, X, dan Threads. Logo/nama brand tetap
-  milik pemilik brand masing-masing; ikon dipakai hanya untuk menandai
-  layanan tujuan profil.
-- **Tile simbol** (tile warna brand + ikon simbol, bukan logo tiruan)
-  untuk layanan yang **tidak tersedia di Simple Icons** saat dicek
-  2026-12-12: ChatGPT (slug `openai`/`chatgpt` 404), Muse AI (tidak
-  ada), Flow (tidak ada brand icon tersendiri), Manus (404), Dola
-  (404), dan Situs custom (bukan brand).
-- **Ikon UI** (navigasi, menu, error, izin, Debug) dari **Material
-  Symbols** Google, lisensi **Apache-2.0**.
+Sejak 0.4.0-gecko semua 15 layanan bawaan memakai **logo ori
+berwarna** yang dibundel offline (PNG maks 144px dari ikon situs
+resmi layanan itu sendiri; Muse AI vector gradasi public domain),
+tampil full-bleed di tile putih berborder. Rincian sumber + lisensi
+lengkap ada di `docs/ICONS.md`. Logo/nama brand tetap milik pemilik
+brand masing-masing; dipakai nominatif hanya untuk menandai layanan
+tujuan profil. **Situs custom** mengambil ikon dari domain user itu
+sendiri saja (cache per profil, tanpa favicon pihak ketiga, tanpa
+cookie); tile simbol hanya fallback bila ikonnya belum/gagal dimuat.
+**Ikon UI** (navigasi, menu, error, izin, Debug) dari **Material
+Symbols** Google, lisensi **Apache-2.0**.
 
 ### Menu Debug & log
 
@@ -145,9 +145,9 @@ supaya engine bisa dibandingkan secara adil:
 - `webview` — **Sclone** v0.3.0 / versionCode 4 (package
   `com.arbdevai.webclone`, proses per slot).
   Artifact CI: `Sclone-v0.3.0-debug.apk`.
-- `gecko` — **Sclone Gecko** 0.3.0-gecko / versionCode 4 (package
+- `gecko` — **Sclone Gecko** 0.4.0-gecko / versionCode 6 (package
   `com.arbdevai.webclone.gecko`), bisa terinstall berdampingan dengan
-  varian WebView. Artifact CI: `Sclone-Gecko-v0.3.0-debug.apk`.
+  varian WebView. Artifact CI: `Sclone-Gecko-v0.4.0-debug.apk`.
 
 ### Kenapa isolasinya beda dari pola proses-per-slot
 
@@ -207,7 +207,7 @@ tiap push ke `main`/`gecko-variant` menjalankan kedua guard
 APK kedua flavor (`assembleWebviewDebug` + `assembleGeckoDebug`),
 memverifikasi komponen slot di APK hasil build, dan mengunggahnya
 sebagai artifact terpisah: `out/Sclone-v0.3.0-debug.apk` dan
-`out/Sclone-Gecko-v0.3.0-debug.apk`. Tidak ada build lokal.
+`out/Sclone-Gecko-v0.4.0-debug.apk`. Tidak ada build lokal.
 
 ## Part berikutnya (rencana)
 
@@ -215,6 +215,9 @@ sebagai artifact terpisah: `out/Sclone-v0.3.0-debug.apk` dan
   (lihat di atas).
 - Rombak UI (selesai, v0.3.0 / 0.3.0-gecko): tema light, ikon brand
   asli, navbar modern, menu Debug/log; dua flavor digabung ke `main`.
+- Paket fitur Gecko (selesai, 0.4.0-gecko): menu profil, grid
+  berkategori AI/Sosial/Custom + toggle daftar, logo ori berwarna,
+  ikon situs custom dari domain user sendiri.
 - Berikutnya (rencana): backup profil terenkripsi (bukan cookie
   mentah), hapus slot yang lebih kuat, slot tambahan di atas 20,
   WebView per-profil user-agent (opsional), mode desktop per profil.

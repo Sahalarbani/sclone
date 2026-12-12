@@ -38,7 +38,7 @@ object CustomIcons {
     private const val STORE_PX = 192
     private const val USER_AGENT =
         "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 " +
-            "Chrome/128.0 Mobile Safari/537.36 Sclone/0.3.1"
+            "Chrome/128.0 Mobile Safari/537.36 Sclone/0.4.0"
 
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())

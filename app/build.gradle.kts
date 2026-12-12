@@ -28,11 +28,12 @@ android {
         create("gecko") {
             dimension = "engine"
             applicationIdSuffix = ".gecko"
-            // 0.3.1-gecko: audit presisi UI (design tokens 4pt) atas
-            // keluhan screenshot user; fokus pengembangan hanya Gecko,
-            // flavor webview dibekukan di 0.3.0 / versionCode 4.
-            versionCode = 5
-            versionName = "0.3.1"
+            // 0.4.0-gecko: paket fitur Gecko (menu profil, grid
+            // berkategori, logo berwarna, ikon situs custom);
+            // fokus pengembangan hanya Gecko, flavor webview
+            // dibekukan di 0.3.0 / versionCode 4.
+            versionCode = 6
+            versionName = "0.4.0"
             versionNameSuffix = "-gecko"
             // GeckoView arm64 saja supaya APK tidak meledak oleh ABI lain.
             // Konsekuensi: varian ini tidak jalan di HP 32-bit.
