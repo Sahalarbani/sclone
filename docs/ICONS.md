@@ -56,5 +56,12 @@ Ikon yang dibundel: `search`, `add`, `person`, `person_add`, `grid_view`,
 `auto_awesome`, `smart_toy`, `chat_bubble`, `movie`, `forum`, `close`,
 `info`, `apps` (file `ic_<nama>.xml`).
 
+Ditambah pada Bagian 2 (top bar web, menu, error, izin, layar Debug;
+sumber + lisensi Apache-2.0 yang sama, diunduh 2026-12-12 dari URL pola
+yang sama di atas): `arrow_back`, `refresh`, `more_vert`,
+`open_in_browser`, `content_copy`, `error`, `warning`, `download`,
+`check`, `videocam`, `mic`, `location_on`, `explore`, `group`, `list`,
+`lock` (file `ic_<nama>.xml`).
+
 Path SVG Material Symbols memakai viewBox `0 -960 960 960`; di vector
 drawable digeser dengan `<group android:translateY="960">`.

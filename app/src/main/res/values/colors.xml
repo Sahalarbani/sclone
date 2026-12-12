@@ -15,4 +15,6 @@
     <color name="danger">#DC2626</color>
     <color name="success">#16A34A</color>
     <color name="white">#FFFFFF</color>
+    <color name="danger_light">#FEE2E2</color>
+    <color name="danger_light_soft">#FEF2F2</color>
 </resources>

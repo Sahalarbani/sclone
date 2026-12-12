@@ -32,6 +32,10 @@ class WebCloneApp : Application() {
         val slot = processName.substringAfterLast(":web", "").toIntOrNull() ?: return
         if (slot in 1..ProfileStore.MAX_SLOTS) {
             WebView.setDataDirectorySuffix("slot$slot")
+            AppLog.log(
+                this, AppLog.Category.SISTEM,
+                "Suffix WebView terpasang: slot$slot proses $processName",
+            )
         }
     }
 }

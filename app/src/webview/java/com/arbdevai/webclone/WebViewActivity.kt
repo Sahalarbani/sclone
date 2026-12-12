@@ -1,21 +1,31 @@
 package com.arbdevai.webclone
 
+import android.Manifest
 import android.app.Activity
 import android.app.Dialog
 import android.app.DownloadManager
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
-import android.util.Log
 import android.os.Environment
 import android.os.Message
+import android.util.Log
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import android.webkit.CookieManager
+import android.webkit.GeolocationPermissions
+import android.webkit.PermissionRequest
 import android.webkit.SslErrorHandler
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
@@ -25,7 +35,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Button
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -38,7 +48,7 @@ import java.net.URLDecoder
  * [WebCloneApp] sudah memasang `setDataDirectorySuffix("slot<N>")`
  * sebelum WebView pertama dibuat.
  *
- * Part 2a — navigasi & login:
+ * Navigasi & login:
  * - http/https SELALU tetap di WebView slot ini, host apa pun. Domain
  *   auth (accounts.google.com, auth.openai.com, m.facebook.com, ...)
  *   tidak boleh dilempar ke browser/aplikasi luar, kalau tidak session
@@ -54,6 +64,10 @@ import java.net.URLDecoder
  *   "Version/4.0" dibuang supaya tidak ditolak Google sebagai
  *   WebView tertanam (disallowed_useragent). Versi Chrome tetap
  *   mengikuti WebView HP, bukan hardcode.
+ *
+ * UI Bagian 2: top bar modern (kembali, tile layanan, nama profil,
+ * badge slot/proses, host, refresh, menu berikon), progress tipis
+ * aksen biru, halaman error berikon, log AppLog (file per proses).
  */
 open class WebViewActivity : Activity() {
 
@@ -62,7 +76,10 @@ open class WebViewActivity : Activity() {
         const val EXTRA_PROFILE_NAME = "profile_name"
         const val EXTRA_URL = "url"
         const val EXTRA_SLOT = "slot"
+        const val EXTRA_SERVICE_KEY = "service_key"
         private const val FILE_CHOOSER_REQUEST_CODE = 2001
+        private const val PERMISSION_REQUEST_CODE = 2002
+        private const val GEOLOCATION_REQUEST_CODE = 2003
         private const val KEY_WEBVIEW_STATE = "webview_state"
     }
 
@@ -72,29 +89,109 @@ open class WebViewActivity : Activity() {
     private var uploadCallback: ValueCallback<Array<Uri>>? = null
     private var failedUrl: String? = null
     private var startUrl: String = "https://"
+    private var profileName: String = "Sclone"
+    private var slot: Int = -1
+    private var lastLoggedNav: String? = null
+
+    // Izin situs yang menunggu hasil requestPermissions Android.
+    private var pendingPermissionRequest: PermissionRequest? = null
+    private var pendingPermissionResources: Array<String> = emptyArray()
+    private var pendingGeolocationOrigin: String? = null
+    private var pendingGeolocationCallback: GeolocationPermissions.Callback? = null
+
+    private val downloadReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
+            if (id < 0) return
+            val manager =
+                getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            try {
+                manager.query(DownloadManager.Query().setFilterById(id))
+                    ?.use { cursor ->
+                        if (!cursor.moveToFirst()) return
+                        val status = cursor.getInt(
+                            cursor.getColumnIndexOrThrow(
+                                DownloadManager.COLUMN_STATUS,
+                            ),
+                        )
+                        val title = cursor.getString(
+                            cursor.getColumnIndexOrThrow(
+                                DownloadManager.COLUMN_TITLE,
+                            ),
+                        ) ?: "file"
+                        when (status) {
+                            DownloadManager.STATUS_SUCCESSFUL -> {
+                                AppLog.log(
+                                    this@WebViewActivity,
+                                    AppLog.Category.DOWNLOAD,
+                                    "Download selesai: $title (slot $slot)",
+                                )
+                                Toast.makeText(
+                                    this@WebViewActivity,
+                                    "Unduhan selesai: $title",
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                            }
+                            DownloadManager.STATUS_FAILED -> {
+                                AppLog.log(
+                                    this@WebViewActivity,
+                                    AppLog.Category.DOWNLOAD,
+                                    "Download gagal: $title (slot $slot)",
+                                )
+                                Toast.makeText(
+                                    this@WebViewActivity,
+                                    "Unduhan gagal: $title",
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                            }
+                        }
+                    }
+            } catch (_: Exception) {
+                // Query DownloadManager gagal; abaikan.
+            }
+        }
+    }
+    private var downloadReceiverRegistered = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_webview)
 
-        val profileName = intent.getStringExtra(EXTRA_PROFILE_NAME) ?: "Sclone"
+        profileName = intent.getStringExtra(EXTRA_PROFILE_NAME) ?: "Sclone"
         startUrl = intent.getStringExtra(EXTRA_URL) ?: "https://"
-        val slot = intent.getIntExtra(EXTRA_SLOT, -1)
-        // Indikator tes isolasi: judul menampilkan slot, logcat
-        // menampilkan proses. Slot benar = proses ":web<slot>".
-        Log.i(
-            "ScloneSlot",
-            "webview slot=$slot process=${android.app.Application.getProcessName()}"
-        )
-        findViewById<TextView>(R.id.webview_title).text =
-            if (slot > 0) "$profileName • slot $slot" else profileName
-        findViewById<Button>(R.id.close_button).setOnClickListener { finish() }
-        // Satu-satunya jalan keluar ke browser: aksi eksplisit user.
-        findViewById<Button>(R.id.browser_button).setOnClickListener {
-            val current = webView?.url ?: startUrl
-            openInBrowser(Uri.parse(current))
+        slot = intent.getIntExtra(EXTRA_SLOT, -1)
+        val service = Services.byKey(
+            intent.getStringExtra(EXTRA_SERVICE_KEY) ?: "",
+        ) ?: Services.ALL.firstOrNull {
+            AppLog.hostOnly(it.url) == AppLog.hostOnly(startUrl)
         }
-        findViewById<Button>(R.id.retry_button).setOnClickListener {
+        val processName = AppLog.processName()
+        // Indikator tes isolasi: badge menampilkan slot + proses, logcat
+        // menampilkan proses. Slot benar = proses ":web<slot>".
+        Log.i("ScloneSlot", "webview slot=$slot process=$processName")
+        AppLog.log(
+            this, AppLog.Category.SLOT,
+            "Profil dibuka: $profileName slot $slot proses $processName " +
+                "host ${AppLog.hostOnly(startUrl)}",
+        )
+        ServiceTile.apply(
+            findViewById(R.id.web_tile),
+            findViewById(R.id.web_tile_icon),
+            service,
+            cornerDp = 14f,
+        )
+        findViewById<TextView>(R.id.web_title).text = profileName
+        findViewById<TextView>(R.id.web_badge).text =
+            if (slot > 0) "Slot $slot • :web$slot" else "Slot ?"
+        updateHost(startUrl)
+
+        findViewById<ImageButton>(R.id.web_back).setOnClickListener { goBackOrFinish() }
+        findViewById<ImageButton>(R.id.web_refresh).setOnClickListener {
+            hideError()
+            webView?.reload()
+        }
+        findViewById<ImageButton>(R.id.web_menu).setOnClickListener { showWebMenu() }
+        findViewById<View>(R.id.retry_button).setOnClickListener {
             hideError()
             val target = failedUrl
             if (target != null) webView?.loadUrl(target) else webView?.reload()
@@ -104,12 +201,77 @@ open class WebViewActivity : Activity() {
         val wv = findViewById<WebView>(R.id.webview)
         webView = wv
         configureWebView(wv, progressBar, isPopup = false)
+        registerDownloadReceiver()
 
         val restored = savedInstanceState?.getBundle(KEY_WEBVIEW_STATE)?.let { state ->
             wv.restoreState(state) != null
         } ?: false
         if (!restored) {
             wv.loadUrl(startUrl)
+        }
+    }
+
+    private fun updateHost(url: String?) {
+        findViewById<TextView>(R.id.web_host).text = AppLog.hostOnly(url)
+    }
+
+    private fun showWebMenu() {
+        IconDialogs.showMenu(
+            context = this,
+            title = profileName,
+            items = listOf(
+                IconDialogs.MenuItem(
+                    R.drawable.ic_open_in_browser,
+                    getString(R.string.menu_open_browser),
+                ) {
+                    // Satu-satunya jalan keluar ke browser: aksi eksplisit user.
+                    openInBrowser(Uri.parse(webView?.url ?: startUrl))
+                },
+                IconDialogs.MenuItem(
+                    R.drawable.ic_content_copy,
+                    getString(R.string.menu_copy_url),
+                ) { copyCurrentUrl() },
+                IconDialogs.MenuItem(
+                    R.drawable.ic_refresh,
+                    getString(R.string.menu_reload),
+                ) {
+                    hideError()
+                    webView?.reload()
+                },
+                IconDialogs.MenuItem(
+                    R.drawable.ic_close,
+                    getString(R.string.menu_close_profile),
+                    destructive = true,
+                ) { finish() },
+            ),
+        )
+    }
+
+    private fun copyCurrentUrl() {
+        val clean = AppLog.cleanUrl(webView?.url ?: startUrl)
+        if (clean == null) {
+            Toast.makeText(this, "Tidak ada URL web untuk disalin", Toast.LENGTH_SHORT)
+                .show()
+            return
+        }
+        val clipboard =
+            getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("URL", clean))
+        Toast.makeText(this, R.string.url_copied, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun registerDownloadReceiver() {
+        try {
+            val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(downloadReceiver, filter, RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                registerReceiver(downloadReceiver, filter)
+            }
+            downloadReceiverRegistered = true
+        } catch (_: Exception) {
+            downloadReceiverRegistered = false
         }
     }
 
@@ -142,9 +304,10 @@ open class WebViewActivity : Activity() {
         }
         if (isPopup) {
             // Popup hidup di proses slot yang sama, jadi suffix datanya sama.
-            wv.layoutParams = ViewGroup.LayoutParams(
+            wv.layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
+                0,
+                1f,
             )
         }
     }
@@ -173,7 +336,18 @@ open class WebViewActivity : Activity() {
 
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
             super.onPageStarted(view, url, favicon)
-            if (view === webView) hideError()
+            if (view === webView) {
+                hideError()
+                updateHost(url)
+                val hostPath = AppLog.hostPath(url)
+                if (hostPath != lastLoggedNav) {
+                    lastLoggedNav = hostPath
+                    AppLog.log(
+                        this@WebViewActivity, AppLog.Category.NAV,
+                        "Navigasi slot $slot: $hostPath",
+                    )
+                }
+            }
         }
 
         override fun onReceivedError(
@@ -184,6 +358,12 @@ open class WebViewActivity : Activity() {
             super.onReceivedError(view, request, error)
             if (request.isForMainFrame && view === webView) {
                 failedUrl = request.url.toString()
+                AppLog.log(
+                    this@WebViewActivity, AppLog.Category.ERROR,
+                    "Halaman gagal dimuat slot $slot: " +
+                        "${AppLog.hostPath(request.url.toString())} " +
+                        "(kode ${error.errorCode})",
+                )
                 showError("Halaman gagal dimuat. Periksa koneksi, lalu coba lagi.")
             }
         }
@@ -192,6 +372,10 @@ open class WebViewActivity : Activity() {
             handler.cancel()
             if (view === webView) {
                 failedUrl = view.url
+                AppLog.log(
+                    this@WebViewActivity, AppLog.Category.ERROR,
+                    "SSL diblokir slot $slot: ${AppLog.hostPath(view.url)}",
+                )
                 showError("Koneksi tidak aman (sertifikat bermasalah), halaman diblokir.")
             }
         }
@@ -208,16 +392,21 @@ open class WebViewActivity : Activity() {
             "intent" -> {
                 val fallback = intentFallbackUrl(target)
                 if (fallback != null) {
+                    AppLog.log(
+                        this, AppLog.Category.NAV,
+                        "intent:// dialihkan ke fallback slot $slot: " +
+                            AppLog.hostPath(fallback),
+                    )
                     view.loadUrl(fallback)
                 } else {
-                    toastBlocked()
+                    toastBlocked(target.scheme)
                 }
                 true
             }
             else -> {
                 // market://, youtube://, instagram://, tel:, mailto:, dst:
                 // jangan pernah membuka aplikasi terinstall dari sini.
-                toastBlocked()
+                toastBlocked(target.scheme)
                 true
             }
         }
@@ -259,7 +448,11 @@ open class WebViewActivity : Activity() {
         return null
     }
 
-    private fun toastBlocked() {
+    private fun toastBlocked(scheme: String?) {
+        AppLog.log(
+            this, AppLog.Category.NAV,
+            "Scheme diblokir slot $slot: ${scheme?.lowercase() ?: "?"}",
+        )
         Toast.makeText(
             this,
             "Link aplikasi luar diblokir agar tetap di profil ini",
@@ -277,6 +470,29 @@ open class WebViewActivity : Activity() {
             bar.visibility = if (newProgress == 100) View.GONE else View.VISIBLE
         }
 
+        override fun onPermissionRequest(request: PermissionRequest) {
+            runOnUiThread { handlePermissionRequest(request) }
+        }
+
+        override fun onPermissionRequestCanceled(request: PermissionRequest) {
+            if (pendingPermissionRequest === request) {
+                pendingPermissionRequest = null
+                pendingPermissionResources = emptyArray()
+            }
+            AppLog.log(
+                this@WebViewActivity, AppLog.Category.IZIN,
+                "Permintaan izin situs dibatalkan slot $slot: " +
+                    AppLog.hostOnly(request.origin?.toString()),
+            )
+        }
+
+        override fun onGeolocationPermissionsShowPrompt(
+            origin: String,
+            callback: GeolocationPermissions.Callback,
+        ) {
+            runOnUiThread { handleGeolocationPrompt(origin, callback) }
+        }
+
         override fun onCreateWindow(
             view: WebView,
             isDialog: Boolean,
@@ -288,12 +504,37 @@ open class WebViewActivity : Activity() {
             popupWebView = popup
             configureWebView(popup, null, isPopup = true)
 
-            val container = LinearLayout(this@WebViewActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(Button(this@WebViewActivity).apply {
-                    text = "Tutup popup"
+            val density = resources.displayMetrics.density
+            fun dp(value: Int) = (value * density).toInt()
+            val header = LinearLayout(this@WebViewActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundColor(getColor(R.color.surface))
+                setPadding(dp(16), dp(8), dp(8), dp(8))
+                addView(TextView(this@WebViewActivity).apply {
+                    text = "Popup — $profileName"
+                    textSize = 15f
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    setTextColor(getColor(R.color.ink))
+                    layoutParams = LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f,
+                    )
+                })
+                addView(ImageButton(this@WebViewActivity).apply {
+                    setImageResource(R.drawable.ic_close)
+                    setColorFilter(getColor(R.color.ink))
+                    contentDescription = getString(R.string.close)
+                    background = getDrawable(
+                        android.R.drawable.list_selector_background,
+                    )
+                    setPadding(dp(11), dp(11), dp(11), dp(11))
+                    layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
                     setOnClickListener { closePopup() }
                 })
+            }
+            val container = LinearLayout(this@WebViewActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(header)
                 addView(popup)
             }
             val dialog = Dialog(this@WebViewActivity)
@@ -355,6 +596,227 @@ open class WebViewActivity : Activity() {
         }
     }
 
+    // ---------------------------------------------------------------
+    // Izin situs: kamera / mikrofon / lokasi (dialog berikon + log)
+    // ---------------------------------------------------------------
+
+    private fun handlePermissionRequest(request: PermissionRequest) {
+        val wanted = request.resources.filter {
+            it == PermissionRequest.RESOURCE_VIDEO_CAPTURE ||
+                it == PermissionRequest.RESOURCE_AUDIO_CAPTURE
+        }.toTypedArray()
+        val host = AppLog.hostOnly(request.origin?.toString())
+        val what = permissionLabel(wanted)
+        AppLog.log(
+            this, AppLog.Category.IZIN,
+            "Izin $what diminta slot $slot oleh $host",
+        )
+        if (wanted.isEmpty()) {
+            request.deny()
+            AppLog.log(
+                this, AppLog.Category.IZIN,
+                "Izin ditolak slot $slot (jenis tidak didukung) $host",
+            )
+            return
+        }
+        val androidPerms = mutableListOf<String>()
+        if (PermissionRequest.RESOURCE_VIDEO_CAPTURE in wanted &&
+            checkSelfPermission(Manifest.permission.CAMERA) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            androidPerms += Manifest.permission.CAMERA
+        }
+        if (PermissionRequest.RESOURCE_AUDIO_CAPTURE in wanted &&
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            androidPerms += Manifest.permission.RECORD_AUDIO
+        }
+        if (androidPerms.isNotEmpty()) {
+            pendingPermissionRequest = request
+            pendingPermissionResources = wanted
+            requestPermissions(androidPerms.toTypedArray(), PERMISSION_REQUEST_CODE)
+            return
+        }
+        askSitePermission(
+            iconRes = if (PermissionRequest.RESOURCE_VIDEO_CAPTURE in wanted) {
+                R.drawable.ic_videocam
+            } else {
+                R.drawable.ic_mic
+            },
+            message = "Izinkan $host memakai $what di profil ini?",
+            onAllow = {
+                request.grant(wanted)
+                AppLog.log(
+                    this, AppLog.Category.IZIN,
+                    "Izin $what diberikan slot $slot ke $host",
+                )
+            },
+            onDeny = {
+                request.deny()
+                AppLog.log(
+                    this, AppLog.Category.IZIN,
+                    "Izin $what ditolak slot $slot untuk $host",
+                )
+            },
+        )
+    }
+
+    private fun permissionLabel(resources: Array<String>): String {
+        val video = PermissionRequest.RESOURCE_VIDEO_CAPTURE in resources
+        val audio = PermissionRequest.RESOURCE_AUDIO_CAPTURE in resources
+        return when {
+            video && audio -> "kamera dan mikrofon"
+            video -> "kamera"
+            audio -> "mikrofon"
+            else -> "situs"
+        }
+    }
+
+    private fun handleGeolocationPrompt(
+        origin: String,
+        callback: GeolocationPermissions.Callback,
+    ) {
+        val host = AppLog.hostOnly(origin)
+        AppLog.log(
+            this, AppLog.Category.IZIN,
+            "Izin lokasi diminta slot $slot oleh $host",
+        )
+        if (!hasLocationPermission()) {
+            pendingGeolocationOrigin = origin
+            pendingGeolocationCallback = callback
+            requestPermissions(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                ),
+                GEOLOCATION_REQUEST_CODE,
+            )
+            return
+        }
+        askGeolocation(origin, callback)
+    }
+
+    private fun askGeolocation(
+        origin: String,
+        callback: GeolocationPermissions.Callback,
+    ) {
+        val host = AppLog.hostOnly(origin)
+        askSitePermission(
+            iconRes = R.drawable.ic_location_on,
+            message = "Izinkan $host memakai lokasi di profil ini?",
+            onAllow = {
+                callback.invoke(origin, true, false)
+                AppLog.log(
+                    this, AppLog.Category.IZIN,
+                    "Izin lokasi diberikan slot $slot ke $host",
+                )
+            },
+            onDeny = {
+                callback.invoke(origin, false, false)
+                AppLog.log(
+                    this, AppLog.Category.IZIN,
+                    "Izin lokasi ditolak slot $slot untuk $host",
+                )
+            },
+        )
+    }
+
+    private fun hasLocationPermission(): Boolean =
+        checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED ||
+            checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+
+    private fun askSitePermission(
+        iconRes: Int,
+        message: String,
+        onAllow: () -> Unit,
+        onDeny: () -> Unit,
+    ) {
+        IconDialogs.showConfirm(
+            context = this,
+            iconRes = iconRes,
+            title = "Izin situs",
+            message = message,
+            positiveLabel = getString(R.string.allow),
+            positiveIconRes = R.drawable.ic_check,
+            onCancel = onDeny,
+            onPositive = onAllow,
+        )
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        val allGranted = grantResults.isNotEmpty() &&
+            grantResults.all { it == PackageManager.PERMISSION_GRANTED }
+        when (requestCode) {
+            PERMISSION_REQUEST_CODE -> {
+                val request = pendingPermissionRequest
+                val wanted = pendingPermissionResources
+                pendingPermissionRequest = null
+                pendingPermissionResources = emptyArray()
+                if (request == null) return
+                val host = AppLog.hostOnly(request.origin?.toString())
+                val what = permissionLabel(wanted)
+                if (allGranted) {
+                    // Izin Android diberi; tetap tanya izin situsnya.
+                    askSitePermission(
+                        iconRes = if (
+                            PermissionRequest.RESOURCE_VIDEO_CAPTURE in wanted
+                        ) {
+                            R.drawable.ic_videocam
+                        } else {
+                            R.drawable.ic_mic
+                        },
+                        message = "Izinkan $host memakai $what di profil ini?",
+                        onAllow = {
+                            request.grant(wanted)
+                            AppLog.log(
+                                this, AppLog.Category.IZIN,
+                                "Izin $what diberikan slot $slot ke $host",
+                            )
+                        },
+                        onDeny = {
+                            request.deny()
+                            AppLog.log(
+                                this, AppLog.Category.IZIN,
+                                "Izin $what ditolak slot $slot untuk $host",
+                            )
+                        },
+                    )
+                } else {
+                    request.deny()
+                    AppLog.log(
+                        this, AppLog.Category.IZIN,
+                        "Izin $what ditolak (izin Android) slot $slot untuk $host",
+                    )
+                }
+            }
+            GEOLOCATION_REQUEST_CODE -> {
+                val origin = pendingGeolocationOrigin
+                val callback = pendingGeolocationCallback
+                pendingGeolocationOrigin = null
+                pendingGeolocationCallback = null
+                if (origin == null || callback == null) return
+                if (hasLocationPermission()) {
+                    askGeolocation(origin, callback)
+                } else {
+                    callback.invoke(origin, false, false)
+                    AppLog.log(
+                        this, AppLog.Category.IZIN,
+                        "Izin lokasi ditolak (izin Android) slot $slot untuk " +
+                            AppLog.hostOnly(origin),
+                    )
+                }
+            }
+        }
+    }
+
     private fun closePopup() {
         val dialog = popupDialog
         popupDialog = null
@@ -389,6 +851,10 @@ open class WebViewActivity : Activity() {
         mimeType: String?,
     ) {
         if (!url.startsWith("http://") && !url.startsWith("https://")) {
+            AppLog.log(
+                this, AppLog.Category.DOWNLOAD,
+                "Download ditolak slot $slot (scheme bukan http/https)",
+            )
             Toast.makeText(this, "Unduhan jenis ini belum didukung", Toast.LENGTH_SHORT).show()
             return
         }
@@ -406,8 +872,16 @@ open class WebViewActivity : Activity() {
             }
             val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             manager.enqueue(request)
+            AppLog.log(
+                this, AppLog.Category.DOWNLOAD,
+                "Download mulai slot $slot: $fileName dari ${AppLog.hostOnly(url)}",
+            )
             Toast.makeText(this, "Mengunduh $fileName", Toast.LENGTH_SHORT).show()
         } catch (_: Exception) {
+            AppLog.log(
+                this, AppLog.Category.DOWNLOAD,
+                "Download gagal dimulai slot $slot dari ${AppLog.hostOnly(url)}",
+            )
             Toast.makeText(this, "Unduhan gagal dimulai", Toast.LENGTH_SHORT).show()
         }
     }
@@ -418,6 +892,16 @@ open class WebViewActivity : Activity() {
         } catch (_: ActivityNotFoundException) {
             Toast.makeText(this, "Tidak ada browser untuk membuka link ini", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    private fun goBackOrFinish() {
+        val popup = popupWebView
+        if (popupDialog != null && popup != null) {
+            if (popup.canGoBack()) popup.goBack() else closePopup()
+            return
+        }
+        val w = webView
+        if (w != null && w.canGoBack()) w.goBack() else finish()
     }
 
     // Sengaja override lawas (bukan OnBackPressedDispatcher framework yang
@@ -468,6 +952,22 @@ open class WebViewActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (isFinishing) {
+            AppLog.log(
+                this, AppLog.Category.SLOT,
+                "Profil ditutup: $profileName slot $slot proses " +
+                    AppLog.processName(),
+            )
+        }
+        pendingPermissionRequest?.deny()
+        pendingPermissionRequest = null
+        if (downloadReceiverRegistered) {
+            try {
+                unregisterReceiver(downloadReceiver)
+            } catch (_: Exception) {
+            }
+            downloadReceiverRegistered = false
+        }
         uploadCallback?.onReceiveValue(null)
         uploadCallback = null
         closePopup()
@@ -479,3 +979,4 @@ open class WebViewActivity : Activity() {
         super.onDestroy()
     }
 }
+

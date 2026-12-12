@@ -3,7 +3,10 @@ package com.arbdevai.webclone
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -13,9 +16,13 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Log
+import android.view.Gravity
 import android.view.View
-import android.widget.Button
+import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -41,6 +48,10 @@ import org.mozilla.geckoview.WebResponse
  * dan persisten. Popup (window.open / OAuth) dibuka sebagai sesi kedua
  * dengan contextId yang sama, jadi session login tetap di slot ini.
  *
+ * UI Bagian 2: top bar modern yang sama dengan flavor webview (tile
+ * layanan, nama profil, badge slot/contextId, host, menu berikon),
+ * halaman error berikon, log AppLog.
+ *
  * WebAuthn/passkey memakai jalur bawaan GeckoView (GMS FIDO2) apa
  * adanya — statusnya "siap dites" di HP, bukan janji pasti jalan.
  */
@@ -51,6 +62,8 @@ open class WebViewActivity : Activity() {
     private lateinit var errorContainer: View
     private lateinit var errorText: TextView
     private lateinit var titleView: TextView
+    private lateinit var hostView: TextView
+    private var lastLoggedNav: String? = null
 
     private var session: GeckoSession? = null
     private var popupSession: GeckoSession? = null
@@ -86,19 +99,48 @@ open class WebViewActivity : Activity() {
         progressBar = findViewById(R.id.webview_progress)
         errorContainer = findViewById(R.id.error_container)
         errorText = findViewById(R.id.error_text)
-        titleView = findViewById(R.id.webview_title)
-        // Indikator tes isolasi: judul menampilkan slot, logcat
-        // menampilkan proses + contextId sesi Gecko slot ini.
-        titleView.text = "$profileName • slot $slot"
+        titleView = findViewById(R.id.web_title)
+        hostView = findViewById(R.id.web_host)
+        // Indikator tes isolasi: badge menampilkan slot + contextId,
+        // logcat menampilkan proses + contextId sesi Gecko slot ini.
+        val service = Services.byKey(
+            intent.getStringExtra(EXTRA_SERVICE_KEY) ?: ""
+        ) ?: Services.ALL.firstOrNull {
+            AppLog.hostOnly(it.url) == AppLog.hostOnly(homeUrl)
+        }
+        ServiceTile.apply(
+            findViewById<FrameLayout>(R.id.web_tile),
+            findViewById<ImageView>(R.id.web_tile_icon),
+            service,
+            cornerDp = 14f,
+        )
+        titleView.text = profileName
+        findViewById<TextView>(R.id.web_badge).text =
+            "Slot $slot • contextId ${SlotData.contextIdFor(slot)}"
+        hostView.text = AppLog.hostOnly(homeUrl)
         Log.i(
             "ScloneSlot",
-            "gecko slot=$slot process=${android.app.Application.getProcessName()} " +
+            "gecko slot=$slot process=${AppLog.processName()} " +
                 "contextId=${SlotData.contextIdFor(slot)}"
         )
+        AppLog.log(
+            this, AppLog.Category.SLOT,
+            "Profil dibuka: $profileName slot $slot proses " +
+                "${AppLog.processName()} contextId " +
+                "${SlotData.contextIdFor(slot)} host ${AppLog.hostOnly(homeUrl)}",
+        )
 
-        findViewById<Button>(R.id.close_button).setOnClickListener { finish() }
-        findViewById<Button>(R.id.browser_button).setOnClickListener { openInBrowser() }
-        findViewById<Button>(R.id.retry_button).setOnClickListener {
+        findViewById<ImageButton>(R.id.web_back).setOnClickListener {
+            goBackOrFinish()
+        }
+        findViewById<ImageButton>(R.id.web_refresh).setOnClickListener {
+            errorContainer.visibility = View.GONE
+            session?.reload()
+        }
+        findViewById<ImageButton>(R.id.web_menu).setOnClickListener {
+            showWebMenu()
+        }
+        findViewById<View>(R.id.retry_button).setOnClickListener {
             errorContainer.visibility = View.GONE
             session?.loadUri(currentUrl ?: homeUrl)
         }
@@ -136,6 +178,13 @@ open class WebViewActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (isFinishing) {
+            AppLog.log(
+                this, AppLog.Category.SLOT,
+                "Profil ditutup: $profileName slot $slot contextId " +
+                    SlotData.contextIdFor(slot),
+            )
+        }
         dismissPopup()
         pendingFileResult?.complete(pendingFilePrompt?.dismiss())
         pendingFileResult = null
@@ -165,6 +214,59 @@ open class WebViewActivity : Activity() {
         }
     }
 
+    private fun goBackOrFinish() {
+        val popup = popupSession
+        if (popup != null) {
+            dismissPopup()
+            return
+        }
+        val current = session
+        if (current != null && canGoBack) current.goBack() else finish()
+    }
+
+    private fun showWebMenu() {
+        IconDialogs.showMenu(
+            context = this,
+            title = profileName,
+            items = listOf(
+                IconDialogs.MenuItem(
+                    R.drawable.ic_open_in_browser,
+                    getString(R.string.menu_open_browser),
+                ) { openInBrowser() },
+                IconDialogs.MenuItem(
+                    R.drawable.ic_content_copy,
+                    getString(R.string.menu_copy_url),
+                ) { copyCurrentUrl() },
+                IconDialogs.MenuItem(
+                    R.drawable.ic_refresh,
+                    getString(R.string.menu_reload),
+                ) {
+                    errorContainer.visibility = View.GONE
+                    session?.reload()
+                },
+                IconDialogs.MenuItem(
+                    R.drawable.ic_close,
+                    getString(R.string.menu_close_profile),
+                    destructive = true,
+                ) { finish() },
+            ),
+        )
+    }
+
+    private fun copyCurrentUrl() {
+        val clean = AppLog.cleanUrl(currentUrl ?: homeUrl)
+        if (clean == null) {
+            Toast.makeText(
+                this, "Tidak ada URL web untuk disalin", Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+        val clipboard =
+            getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("URL", clean))
+        Toast.makeText(this, R.string.url_copied, Toast.LENGTH_SHORT).show()
+    }
+
     private fun openInBrowser() {
         val url = currentUrl ?: homeUrl
         if (!url.startsWith("http://") && !url.startsWith("https://")) {
@@ -190,7 +292,18 @@ open class WebViewActivity : Activity() {
                 perms: MutableList<GeckoSession.PermissionDelegate.ContentPermission>,
                 hasUserGesture: Boolean
             ) {
-                if (!isPopup && url != null) currentUrl = url
+                if (!isPopup && url != null) {
+                    currentUrl = url
+                    val hostPath = AppLog.hostPath(url)
+                    if (hostPath != lastLoggedNav) {
+                        lastLoggedNav = hostPath
+                        AppLog.log(
+                            this@WebViewActivity, AppLog.Category.NAV,
+                            "Navigasi slot $slot: $hostPath",
+                        )
+                    }
+                    runOnUiThread { hostView.text = AppLog.hostOnly(url) }
+                }
             }
 
             override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) {
@@ -217,6 +330,10 @@ open class WebViewActivity : Activity() {
             ): GeckoResult<GeckoSession>? {
                 val scheme = Uri.parse(uri).scheme?.lowercase()
                 if (scheme !in ALLOWED_SCHEMES) {
+                    AppLog.log(
+                        this@WebViewActivity, AppLog.Category.NAV,
+                        "Scheme diblokir slot $slot: ${scheme ?: "?"}",
+                    )
                     Toast.makeText(
                         this@WebViewActivity,
                         "Link aplikasi diblokir demi isolasi slot",
@@ -233,6 +350,11 @@ open class WebViewActivity : Activity() {
                 error: WebRequestError
             ): GeckoResult<String>? {
                 if (!isPopup) {
+                    AppLog.log(
+                        this@WebViewActivity, AppLog.Category.ERROR,
+                        "Halaman gagal dimuat slot $slot: " +
+                            "${AppLog.hostPath(uri)} (kode ${error.code})",
+                    )
                     runOnUiThread {
                         progressBar.visibility = View.GONE
                         errorText.text = "Halaman gagal dimuat.\n" +
@@ -278,9 +400,8 @@ open class WebViewActivity : Activity() {
 
         target.contentDelegate = object : GeckoSession.ContentDelegate {
             override fun onTitleChange(session: GeckoSession, title: String?) {
-                if (!isPopup && !title.isNullOrBlank()) {
-                    runOnUiThread { titleView.text = "$title • slot $slot" }
-                }
+                // Judul halaman tidak menimpa nama profil di top bar;
+                // host halaman tampil di bawah badge slot.
             }
 
             override fun onCloseRequest(session: GeckoSession) {
@@ -305,6 +426,10 @@ open class WebViewActivity : Activity() {
     }
 
     private fun showCrashError() {
+        AppLog.log(
+            this, AppLog.Category.ERROR,
+            "Proses halaman berhenti slot $slot: ${AppLog.hostPath(currentUrl)}",
+        )
         runOnUiThread {
             progressBar.visibility = View.GONE
             errorText.text = "Proses halaman berhenti.\nKetuk Coba lagi untuk memuat ulang."
@@ -327,10 +452,19 @@ open class WebViewActivity : Activity() {
         if (scheme == "intent") {
             val fallback = extractIntentFallback(uri)
             if (fallback != null) {
+                AppLog.log(
+                    this, AppLog.Category.NAV,
+                    "intent:// dialihkan ke fallback slot $slot: " +
+                        AppLog.hostPath(fallback),
+                )
                 session.loadUri(fallback)
                 return GeckoResult.deny()
             }
         }
+        AppLog.log(
+            this, AppLog.Category.NAV,
+            "Scheme diblokir slot $slot: ${scheme ?: "?"}",
+        )
         Toast.makeText(
             this,
             "Link aplikasi diblokir demi isolasi slot",
@@ -380,9 +514,44 @@ open class WebViewActivity : Activity() {
 
         val popupView = GeckoView(this)
         popupView.setSession(popup)
+        popupView.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f,
+        )
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(getColor(R.color.surface))
+            setPadding(dp(16), dp(8), dp(8), dp(8))
+            addView(TextView(this@WebViewActivity).apply {
+                text = "Popup — $profileName"
+                textSize = 15f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(getColor(R.color.ink))
+                layoutParams = LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f,
+                )
+            })
+            addView(ImageButton(this@WebViewActivity).apply {
+                setImageResource(R.drawable.ic_close)
+                setColorFilter(getColor(R.color.ink))
+                contentDescription = getString(R.string.close)
+                background = getDrawable(
+                    android.R.drawable.list_selector_background,
+                )
+                setPadding(dp(11), dp(11), dp(11), dp(11))
+                layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+                setOnClickListener { dismissPopup() }
+            })
+        }
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(header)
+            addView(popupView)
+        }
         val dialog = AlertDialog.Builder(this)
-            .setView(popupView)
-            .setNegativeButton("Tutup") { _, _ -> dismissPopup() }
+            .setView(container)
             .create()
         dialog.setOnDismissListener {
             if (popupSession === popup) {
@@ -431,6 +600,13 @@ open class WebViewActivity : Activity() {
                     callback.grant()
                     return
                 }
+                AppLog.log(
+                    this@WebViewActivity, AppLog.Category.IZIN,
+                    "Izin Android diminta slot $slot: " +
+                        wanted.joinToString(", ") {
+                            it.substringAfterLast('.')
+                        },
+                )
                 pendingAndroidPermCallback = callback
                 requestPermissions(wanted, REQ_ANDROID_PERMS)
             }
@@ -442,6 +618,11 @@ open class WebViewActivity : Activity() {
                 val result = GeckoResult<Int>()
                 when (perm.permission) {
                     GeckoSession.PermissionDelegate.PERMISSION_GEOLOCATION -> {
+                        AppLog.log(
+                            this@WebViewActivity, AppLog.Category.IZIN,
+                            "Izin lokasi diminta slot $slot oleh " +
+                                AppLog.hostOnly(currentUrl),
+                        )
                         if (hasLocationPermission()) {
                             askContentPermission(
                                 "Izinkan situs ini memakai lokasi?",
@@ -493,6 +674,17 @@ open class WebViewActivity : Activity() {
                 ) {
                     needed += Manifest.permission.RECORD_AUDIO
                 }
+                val mediaWhat = when {
+                    !video.isNullOrEmpty() && !audio.isNullOrEmpty() ->
+                        "kamera dan mikrofon"
+                    !video.isNullOrEmpty() -> "kamera"
+                    else -> "mikrofon"
+                }
+                AppLog.log(
+                    this@WebViewActivity, AppLog.Category.IZIN,
+                    "Izin $mediaWhat diminta slot $slot oleh " +
+                        AppLog.hostOnly(uri),
+                )
                 if (needed.isNotEmpty()) {
                     pendingMediaCallback = callback
                     pendingMediaVideo = video
@@ -511,24 +703,35 @@ open class WebViewActivity : Activity() {
             PackageManager.PERMISSION_GRANTED
 
     private fun askContentPermission(message: String, result: GeckoResult<Int>) {
-        AlertDialog.Builder(this)
-            .setMessage(message)
-            .setPositiveButton("Izinkan") { _, _ ->
-                result.complete(
-                    GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
+        val isLocation = message.contains("lokasi")
+        IconDialogs.showConfirm(
+            context = this,
+            iconRes = if (isLocation) R.drawable.ic_location_on
+            else R.drawable.ic_lock,
+            title = "Izin situs",
+            message = message,
+            positiveLabel = getString(R.string.allow),
+            positiveIconRes = R.drawable.ic_check,
+            onCancel = {
+                AppLog.log(
+                    this, AppLog.Category.IZIN,
+                    "Izin ${if (isLocation) "lokasi" else "situs"} ditolak " +
+                        "slot $slot untuk ${AppLog.hostOnly(currentUrl)}",
                 )
-            }
-            .setNegativeButton("Tolak") { _, _ ->
                 result.complete(
                     GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
                 )
-            }
-            .setOnCancelListener {
-                result.complete(
-                    GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
-                )
-            }
-            .show()
+            },
+        ) {
+            AppLog.log(
+                this, AppLog.Category.IZIN,
+                "Izin ${if (isLocation) "lokasi" else "situs"} diberikan " +
+                    "slot $slot ke ${AppLog.hostOnly(currentUrl)}",
+            )
+            result.complete(
+                GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
+            )
+        }
     }
 
     private fun askMediaPermission(
@@ -541,14 +744,30 @@ open class WebViewActivity : Activity() {
             !video.isNullOrEmpty() -> "kamera"
             else -> "mikrofon"
         }
-        AlertDialog.Builder(this)
-            .setMessage("Izinkan situs ini memakai $what?")
-            .setPositiveButton("Izinkan") { _, _ ->
-                callback.grant(video?.firstOrNull(), audio?.firstOrNull())
-            }
-            .setNegativeButton("Tolak") { _, _ -> callback.reject() }
-            .setOnCancelListener { callback.reject() }
-            .show()
+        IconDialogs.showConfirm(
+            context = this,
+            iconRes = if (!video.isNullOrEmpty()) R.drawable.ic_videocam
+            else R.drawable.ic_mic,
+            title = "Izin situs",
+            message = "Izinkan situs ini memakai $what?",
+            positiveLabel = getString(R.string.allow),
+            positiveIconRes = R.drawable.ic_check,
+            onCancel = {
+                AppLog.log(
+                    this, AppLog.Category.IZIN,
+                    "Izin $what ditolak slot $slot untuk " +
+                        AppLog.hostOnly(currentUrl),
+                )
+                callback.reject()
+            },
+        ) {
+            AppLog.log(
+                this, AppLog.Category.IZIN,
+                "Izin $what diberikan slot $slot ke " +
+                    AppLog.hostOnly(currentUrl),
+            )
+            callback.grant(video?.firstOrNull(), audio?.firstOrNull())
+        }
     }
 
     override fun onRequestPermissionsResult(
@@ -563,6 +782,14 @@ open class WebViewActivity : Activity() {
             REQ_ANDROID_PERMS -> {
                 val callback = pendingAndroidPermCallback
                 pendingAndroidPermCallback = null
+                AppLog.log(
+                    this, AppLog.Category.IZIN,
+                    "Izin Android ${if (allGranted) "diberikan" else "ditolak"} " +
+                        "slot $slot: " +
+                        permissions.joinToString(", ") {
+                            it.substringAfterLast('.')
+                        },
+                )
                 if (allGranted) callback?.grant() else callback?.reject()
             }
             REQ_MEDIA -> {
@@ -573,8 +800,16 @@ open class WebViewActivity : Activity() {
                 pendingMediaVideo = null
                 pendingMediaAudio = null
                 if (callback != null) {
-                    if (allGranted) askMediaPermission(video, audio, callback)
-                    else callback.reject()
+                    if (allGranted) {
+                        askMediaPermission(video, audio, callback)
+                    } else {
+                        AppLog.log(
+                            this, AppLog.Category.IZIN,
+                            "Izin kamera/mikrofon ditolak (izin Android) " +
+                                "slot $slot",
+                        )
+                        callback.reject()
+                    }
                 }
             }
             REQ_LOCATION -> {
@@ -587,6 +822,10 @@ open class WebViewActivity : Activity() {
                             result
                         )
                     } else {
+                        AppLog.log(
+                            this, AppLog.Category.IZIN,
+                            "Izin lokasi ditolak (izin Android) slot $slot",
+                        )
                         result.complete(
                             GeckoSession.PermissionDelegate
                                 .ContentPermission.VALUE_DENY
@@ -897,6 +1136,11 @@ open class WebViewActivity : Activity() {
     private fun saveDownload(response: WebResponse) {
         val body = response.body
         if (body == null) {
+            AppLog.log(
+                this, AppLog.Category.DOWNLOAD,
+                "Download gagal slot $slot (respons tanpa isi) dari " +
+                    AppLog.hostOnly(response.uri),
+            )
             Toast.makeText(this, "Unduhan tidak punya isi", Toast.LENGTH_SHORT).show()
             return
         }
@@ -904,6 +1148,11 @@ open class WebViewActivity : Activity() {
         val mime = response.headers["Content-Type"]
             ?.substringBefore(";")?.trim()
             ?.takeIf { it.contains("/") } ?: "application/octet-stream"
+        AppLog.log(
+            this, AppLog.Category.DOWNLOAD,
+            "Download mulai slot $slot: $fileName dari " +
+                AppLog.hostOnly(response.uri),
+        )
         Toast.makeText(this, "Mengunduh $fileName…", Toast.LENGTH_SHORT).show()
         Thread {
             val ok = try {
@@ -941,6 +1190,11 @@ open class WebViewActivity : Activity() {
             } catch (e: Exception) {
                 false
             }
+            AppLog.log(
+                this@WebViewActivity, AppLog.Category.DOWNLOAD,
+                if (ok) "Download selesai slot $slot: $fileName"
+                else "Download gagal slot $slot: $fileName",
+            )
             runOnUiThread {
                 Toast.makeText(
                     this,
@@ -979,6 +1233,7 @@ open class WebViewActivity : Activity() {
         const val EXTRA_PROFILE_NAME = "profile_name"
         const val EXTRA_URL = "url"
         const val EXTRA_SLOT = "slot"
+        const val EXTRA_SERVICE_KEY = "service_key"
 
         private const val STATE_SESSION = "gecko_session_state"
         private const val REQ_FILE = 4101

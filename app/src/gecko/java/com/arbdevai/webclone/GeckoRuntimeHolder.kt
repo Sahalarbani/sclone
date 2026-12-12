@@ -43,6 +43,11 @@ object GeckoRuntimeHolder {
             )
             .javaScriptEnabled(true)
             .build()
-        return GeckoRuntime.create(appContext, settings)
+        val runtime = GeckoRuntime.create(appContext, settings)
+        AppLog.log(
+            appContext, AppLog.Category.SISTEM,
+            "Runtime Gecko siap (proses ${AppLog.processName()})",
+        )
+        return runtime
     }
 }

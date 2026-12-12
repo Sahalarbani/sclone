@@ -120,33 +120,102 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- ===== Tab Layanan (placeholder Bagian 1) ===== -->
+    <!-- ===== Tab Layanan ===== -->
     <LinearLayout
         android:id="@+id/section_services"
         android:layout_width="match_parent" android:layout_height="match_parent"
-        android:gravity="center" android:orientation="vertical"
-        android:padding="32dp" android:paddingBottom="120dp"
+        android:orientation="vertical"
+        android:paddingStart="20dp" android:paddingEnd="20dp"
+        android:paddingTop="24dp" android:paddingBottom="104dp"
         android:visibility="gone">
-        <FrameLayout
-            android:layout_width="88dp" android:layout_height="88dp"
-            android:background="@drawable/bg_icon_circle">
+
+        <LinearLayout
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center_vertical" android:orientation="horizontal">
+            <FrameLayout
+                android:layout_width="48dp" android:layout_height="48dp"
+                android:background="@drawable/bg_icon_circle">
+                <ImageView
+                    android:layout_width="26dp" android:layout_height="26dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_grid_view" android:tint="@color/accent" />
+            </FrameLayout>
+            <LinearLayout
+                android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_marginStart="14dp" android:layout_weight="1"
+                android:orientation="vertical">
+                <TextView style="@style/TextTitle"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/services_title" />
+                <TextView style="@style/TextSubtitle"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp" android:text="@string/services_subtitle" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent" android:layout_height="54dp"
+            android:layout_marginTop="16dp" android:background="@drawable/bg_search"
+            android:gravity="center_vertical" android:orientation="horizontal"
+            android:paddingStart="16dp" android:paddingEnd="8dp">
             <ImageView
-                android:layout_width="42dp" android:layout_height="42dp"
-                android:layout_gravity="center"
-                android:src="@drawable/ic_grid_view" android:tint="@color/accent" />
+                android:layout_width="22dp" android:layout_height="22dp"
+                android:src="@drawable/ic_search" android:tint="@color/ink_secondary" />
+            <EditText
+                android:id="@+id/service_search_input"
+                android:layout_width="0dp" android:layout_height="match_parent"
+                android:layout_marginStart="10dp" android:layout_weight="1"
+                android:background="@null" android:hint="@string/hint_search_service"
+                android:imeOptions="actionSearch" android:inputType="text"
+                android:maxLines="1" android:textColor="@color/ink"
+                android:textColorHint="@color/ink_tertiary" android:textSize="15sp" />
+            <ImageButton
+                android:id="@+id/service_search_clear"
+                android:layout_width="40dp" android:layout_height="40dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/cd_clear_search"
+                android:padding="9dp" android:src="@drawable/ic_close"
+                android:tint="@color/ink_secondary" android:visibility="gone" />
+        </LinearLayout>
+
+        <FrameLayout
+            android:layout_width="match_parent" android:layout_height="0dp"
+            android:layout_marginTop="8dp" android:layout_weight="1">
+            <ScrollView
+                android:id="@+id/services_scroll"
+                android:layout_width="match_parent" android:layout_height="match_parent"
+                android:scrollbars="none">
+                <LinearLayout
+                    android:id="@+id/services_container"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="vertical" android:paddingBottom="4dp" />
+            </ScrollView>
+            <LinearLayout
+                android:id="@+id/services_empty"
+                android:layout_width="match_parent" android:layout_height="match_parent"
+                android:gravity="center" android:orientation="vertical"
+                android:padding="24dp" android:visibility="gone">
+                <FrameLayout
+                    android:layout_width="84dp" android:layout_height="84dp"
+                    android:background="@drawable/bg_icon_circle">
+                    <ImageView
+                        android:layout_width="40dp" android:layout_height="40dp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/ic_search" android:tint="@color/accent" />
+                </FrameLayout>
+                <TextView style="@style/TextSection"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp" android:gravity="center"
+                    android:text="@string/services_empty_title" />
+                <TextView style="@style/TextBody"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp" android:gravity="center"
+                    android:text="@string/services_empty" />
+            </LinearLayout>
         </FrameLayout>
-        <TextView style="@style/TextSection"
-            android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginTop="20dp" android:gravity="center"
-            android:text="@string/services_placeholder_title" />
-        <TextView style="@style/TextBody"
-            android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginTop="8dp" android:gravity="center"
-            android:lineSpacingMultiplier="1.3"
-            android:text="@string/services_placeholder" />
     </LinearLayout>
 
-    <!-- ===== Tab Debug (placeholder Bagian 1, info nyata) ===== -->
+    <!-- ===== Tab Debug ===== -->
     <LinearLayout
         android:id="@+id/section_debug"
         android:layout_width="match_parent" android:layout_height="match_parent"
@@ -154,6 +223,7 @@
         android:paddingStart="20dp" android:paddingEnd="20dp"
         android:paddingTop="24dp" android:paddingBottom="104dp"
         android:visibility="gone">
+
         <LinearLayout
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:gravity="center_vertical" android:orientation="horizontal">
@@ -165,14 +235,31 @@
                     android:layout_gravity="center"
                     android:src="@drawable/ic_bug_report" android:tint="@color/accent" />
             </FrameLayout>
-            <TextView style="@style/TextTitle"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginStart="14dp" android:text="@string/tab_debug" />
+            <LinearLayout
+                android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_marginStart="14dp" android:layout_weight="1"
+                android:orientation="vertical">
+                <TextView style="@style/TextTitle"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/debug_title" />
+                <TextView style="@style/TextSubtitle"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp" android:text="@string/debug_subtitle" />
+            </LinearLayout>
+            <ImageButton
+                android:id="@+id/debug_refresh"
+                android:layout_width="44dp" android:layout_height="44dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/cd_refresh_log"
+                android:padding="11dp" android:src="@drawable/ic_refresh"
+                android:tint="@color/accent" />
         </LinearLayout>
+
         <LinearLayout
             android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="20dp" android:background="@drawable/bg_card"
-            android:orientation="vertical" android:padding="18dp">
+            android:layout_marginTop="16dp" android:background="@drawable/bg_card"
+            android:elevation="2dp" android:orientation="vertical"
+            android:padding="16dp">
             <LinearLayout
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:gravity="center_vertical" android:orientation="horizontal">
@@ -182,16 +269,131 @@
                 <TextView style="@style/TextCardTitle"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:layout_marginStart="10dp"
-                    android:text="@string/debug_placeholder_title" />
+                    android:text="@string/debug_info_title" />
             </LinearLayout>
             <TextView
                 android:id="@+id/debug_info" style="@style/TextBody"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="12dp" android:lineSpacingMultiplier="1.35" />
-            <TextView style="@style/TextCaption"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="@string/debug_placeholder" />
+                android:layout_marginTop="10dp" android:lineSpacingMultiplier="1.4" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="20dp" android:gravity="center_vertical"
+            android:orientation="horizontal">
+            <ImageView
+                android:layout_width="22dp" android:layout_height="22dp"
+                android:src="@drawable/ic_list" android:tint="@color/accent" />
+            <TextView style="@style/TextSection"
+                android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_marginStart="10dp" android:layout_weight="1"
+                android:text="@string/debug_log_title" />
+            <TextView
+                android:id="@+id/debug_log_count" style="@style/TextCaption"
+                android:layout_width="wrap_content" android:layout_height="wrap_content" />
+        </LinearLayout>
+
+        <HorizontalScrollView
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="12dp" android:scrollbars="none">
+            <LinearLayout
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:orientation="horizontal">
+                <Button
+                    android:id="@+id/filter_all"
+                    android:layout_width="wrap_content" android:layout_height="40dp"
+                    android:background="@drawable/bg_chip"
+                    android:drawableStart="@drawable/ic_list" android:drawablePadding="7dp"
+                    android:gravity="center" android:paddingStart="14dp"
+                    android:paddingEnd="14dp" android:text="@string/debug_filter_all"
+                    android:textAllCaps="false" android:textSize="13sp"
+                    android:textStyle="bold" />
+                <Button
+                    android:id="@+id/filter_slot"
+                    android:layout_width="wrap_content" android:layout_height="40dp"
+                    android:layout_marginStart="8dp" android:background="@drawable/bg_chip"
+                    android:drawableStart="@drawable/ic_layers" android:drawablePadding="7dp"
+                    android:gravity="center" android:paddingStart="14dp"
+                    android:paddingEnd="14dp" android:text="@string/debug_filter_slot"
+                    android:textAllCaps="false" android:textSize="13sp"
+                    android:textStyle="bold" />
+                <Button
+                    android:id="@+id/filter_nav"
+                    android:layout_width="wrap_content" android:layout_height="40dp"
+                    android:layout_marginStart="8dp" android:background="@drawable/bg_chip"
+                    android:drawableStart="@drawable/ic_explore" android:drawablePadding="7dp"
+                    android:gravity="center" android:paddingStart="14dp"
+                    android:paddingEnd="14dp" android:text="@string/debug_filter_nav"
+                    android:textAllCaps="false" android:textSize="13sp"
+                    android:textStyle="bold" />
+                <Button
+                    android:id="@+id/filter_error"
+                    android:layout_width="wrap_content" android:layout_height="40dp"
+                    android:layout_marginStart="8dp" android:background="@drawable/bg_chip"
+                    android:drawableStart="@drawable/ic_error" android:drawablePadding="7dp"
+                    android:gravity="center" android:paddingStart="14dp"
+                    android:paddingEnd="14dp" android:text="@string/debug_filter_error"
+                    android:textAllCaps="false" android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </HorizontalScrollView>
+
+        <FrameLayout
+            android:layout_width="match_parent" android:layout_height="0dp"
+            android:layout_marginTop="14dp" android:layout_weight="1">
+            <ListView
+                android:id="@+id/log_list"
+                android:layout_width="match_parent" android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:divider="@android:color/transparent"
+                android:dividerHeight="10dp" android:paddingBottom="4dp"
+                android:scrollbars="none" />
+            <LinearLayout
+                android:id="@+id/log_empty"
+                android:layout_width="match_parent" android:layout_height="match_parent"
+                android:gravity="center" android:orientation="vertical"
+                android:padding="24dp" android:visibility="gone">
+                <FrameLayout
+                    android:layout_width="84dp" android:layout_height="84dp"
+                    android:background="@drawable/bg_icon_circle">
+                    <ImageView
+                        android:layout_width="40dp" android:layout_height="40dp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/ic_bug_report" android:tint="@color/accent" />
+                </FrameLayout>
+                <TextView style="@style/TextSection"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp" android:gravity="center"
+                    android:text="@string/debug_empty_title" />
+                <TextView style="@style/TextBody"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp" android:gravity="center"
+                    android:text="@string/debug_empty" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="14dp" android:orientation="horizontal">
+            <Button
+                android:id="@+id/debug_copy"
+                android:layout_width="0dp" android:layout_height="52dp"
+                android:layout_weight="1" android:background="@drawable/bg_button_primary"
+                android:drawableStart="@drawable/ic_content_copy"
+                android:drawablePadding="9dp" android:drawableTint="@color/white"
+                android:gravity="center" android:text="@string/debug_copy_log"
+                android:textAllCaps="false" android:textColor="@color/white"
+                android:textSize="15sp" android:textStyle="bold" />
+            <Button
+                android:id="@+id/debug_clear"
+                android:layout_width="0dp" android:layout_height="52dp"
+                android:layout_marginStart="12dp" android:layout_weight="1"
+                android:background="@drawable/bg_button_secondary"
+                android:drawableStart="@drawable/ic_delete" android:drawablePadding="9dp"
+                android:drawableTint="@color/danger" android:gravity="center"
+                android:text="@string/debug_clear_log" android:textAllCaps="false"
+                android:textColor="@color/danger" android:textSize="15sp"
+                android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
 
