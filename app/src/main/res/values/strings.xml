@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Sclone</string>
+    <string name="main_subtitle">Tiap profil = satu akun di proses dan profil WebView sendiri. Tahan lama profil untuk menghapus.</string>
+    <string name="main_empty">Belum ada profil.\nTap “Tambah profil” untuk membuat akun pertama.</string>
+    <string name="add_profile">Tambah profil</string>
+    <string name="hint_name">Nama profil</string>
+    <string name="hint_url">URL (mis. https://chatgpt.com)</string>
+    <string name="close">Tutup</string>
+</resources>
