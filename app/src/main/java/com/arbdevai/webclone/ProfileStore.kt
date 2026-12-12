@@ -80,6 +80,24 @@ class ProfileStore(context: Context) {
     }
 
     /**
+     * Ubah nama + URL profil yang sudah ada. Slot dan serviceKey TIDAK
+     * berubah (session login tetap di slot yang sama), format JSON sama
+     * persis dengan [add] sehingga profil lama tetap terbaca.
+     * Nama kosong mempertahankan nama lama.
+     * @return profil sesudah diubah, atau null kalau profil tidak ada.
+     */
+    fun update(id: String, name: String, url: String): Profile? {
+        val existing = list()
+        val target = existing.firstOrNull { it.id == id } ?: return null
+        val updated = target.copy(
+            name = name.trim().ifBlank { target.name },
+            url = url.trim(),
+        )
+        save(existing.map { if (it.id == id) updated else it })
+        return updated
+    }
+
+    /**
      * Hapus profil dan lepaskan slot-nya.
      * @return nomor slot yang dilepas, atau -1 kalau profil tidak ada.
      * Data WebView slot itu TIDAK dihapus di sini — lihat [SlotData].

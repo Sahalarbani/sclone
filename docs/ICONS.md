@@ -65,3 +65,6 @@ yang sama di atas): `arrow_back`, `refresh`, `more_vert`,
 
 Path SVG Material Symbols memakai viewBox `0 -960 960 960`; di vector
 drawable digeser dengan `<group android:translateY="960">`.
+
+Ditambah pada paket fitur Gecko Bagian 1: `edit` (`ic_edit.xml`, path
+Material Icons "edit", lisensi Apache-2.0 yang sama, viewport 24).

@@ -106,9 +106,13 @@
         <LinearLayout
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="12dp" android:orientation="vertical">
+            <!-- Full-width: parent vertikal, jadi JANGAN 0dp+weight
+                 (weight hanya membagi sumbu utama parent; di parent
+                 vertikal lebar 0dp tetap nol -> tombol hilang, bug
+                 v0.3.1). Lebar match_parent, tinggi token 52dp. -->
             <LinearLayout
                 android:id="@+id/add_button"
-                android:layout_width="0dp" android:layout_weight="1" android:layout_height="52dp"
+                android:layout_width="match_parent" android:layout_height="52dp"
                 android:background="@drawable/bg_button_primary" android:clickable="true"
                 android:focusable="true" android:gravity="center"
                 android:orientation="horizontal"

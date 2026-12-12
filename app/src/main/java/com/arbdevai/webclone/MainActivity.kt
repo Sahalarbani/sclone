@@ -68,8 +68,11 @@ class MainActivity : Activity() {
         listView.setOnItemClickListener { _, _, position, _ ->
             openProfile(visibleProfiles[position])
         }
+        // Tekan lama membuka menu bawah profil — TIDAK langsung hapus
+        // (berbahaya: salah tekan = profil hilang). Hapus hanya lewat
+        // menu + konfirmasi.
         listView.setOnItemLongClickListener { _, _, position, _ ->
-            confirmDelete(visibleProfiles[position])
+            showProfileMenu(visibleProfiles[position])
             true
         }
         searchInput.addTextChangedListener(simpleWatcher { text ->
@@ -255,7 +258,260 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun openProfile(profile: Profile) {
+    /** Menu bawah profil (tekan lama / tombol titik tiga di kartu). */
+    private fun showProfileMenu(profile: Profile) {
+        val service = Services.byKey(profile.serviceKey)
+        val subtitle = listOfNotNull(
+            service?.name,
+            "Slot ${profile.slot}",
+            domainOf(profile.url).takeIf { it.isNotBlank() },
+        ).joinToString(" • ")
+        IconDialogs.showMenu(
+            context = this,
+            title = profile.name,
+            subtitle = subtitle,
+            items = listOf(
+                IconDialogs.MenuItem(
+                    R.drawable.ic_open_in_browser,
+                    getString(R.string.menu_open_profile),
+                ) { openProfile(profile, fromMenu = true) },
+                IconDialogs.MenuItem(
+                    R.drawable.ic_edit,
+                    getString(R.string.edit_profile),
+                ) { showEditDialog(profile) },
+                IconDialogs.MenuItem(
+                    R.drawable.ic_content_copy,
+                    getString(R.string.menu_duplicate_profile),
+                ) { confirmDuplicate(profile) },
+                IconDialogs.MenuItem(
+                    R.drawable.ic_lock,
+                    getString(R.string.menu_clear_slot_data),
+                    destructive = true,
+                ) { confirmClearSlotData(profile) },
+                IconDialogs.MenuItem(
+                    R.drawable.ic_delete,
+                    getString(R.string.menu_delete_profile),
+                    destructive = true,
+                ) { confirmDelete(profile) },
+            ),
+        )
+    }
+
+    private fun categoryLabel(category: ServiceCategory?): String = when (category) {
+        ServiceCategory.AI -> getString(R.string.category_ai)
+        ServiceCategory.SOCIAL -> getString(R.string.category_social)
+        ServiceCategory.CUSTOM -> getString(R.string.category_custom)
+        null -> "-"
+    }
+
+    /**
+     * Edit nama + URL. Layanan/kategori/slot terkunci (info saja).
+     * Mengubah URL menampilkan peringatan di dialog dan butuh
+     * konfirmasi lanjut, karena session login tetap di slot itu.
+     */
+    private fun showEditDialog(profile: Profile) {
+        val service = Services.byKey(profile.serviceKey)
+        val view = LayoutInflater.from(this)
+            .inflate(R.layout.dialog_edit_profile, null)
+        ServiceTile.apply(
+            view.findViewById(R.id.edit_tile),
+            view.findViewById(R.id.edit_tile_icon),
+            service,
+        )
+        view.findViewById<TextView>(R.id.edit_domain).text = domainOf(profile.url)
+        view.findViewById<TextView>(R.id.edit_locked_info).text =
+            "Layanan terkunci: ${service?.name ?: profile.serviceKey} " +
+                "(${categoryLabel(service?.category)}) • Slot ${profile.slot}. " +
+                "Layanan, kategori, dan slot tidak bisa diganti."
+        val nameInput = view.findViewById<EditText>(R.id.edit_name_input)
+        val urlInput = view.findViewById<EditText>(R.id.edit_url_input)
+        val warning = view.findViewById<View>(R.id.edit_url_warning)
+        nameInput.setText(profile.name)
+        urlInput.setText(profile.url)
+        urlInput.addTextChangedListener(simpleWatcher { text ->
+            warning.visibility =
+                if (normalizeUrl(text) != profile.url) View.VISIBLE else View.GONE
+        })
+        val dialog = AlertDialog.Builder(this).setView(view).create()
+        view.findViewById<View>(R.id.edit_cancel)
+            .setOnClickListener { dialog.dismiss() }
+        view.findViewById<View>(R.id.edit_save).setOnClickListener {
+            val name = nameInput.text.toString().trim()
+            if (name.isEmpty()) {
+                Toast.makeText(
+                    this, "Nama profil tidak boleh kosong.", Toast.LENGTH_SHORT,
+                ).show()
+                return@setOnClickListener
+            }
+            // Validasi URL sama seperti buat profil: normalizeUrl.
+            val url = normalizeUrl(urlInput.text.toString())
+            val urlChanged = url != profile.url
+            val save = {
+                val updated = store.update(profile.id, name, url)
+                dialog.dismiss()
+                if (updated == null) {
+                    AppLog.log(
+                        this, AppLog.Category.PROFIL,
+                        "Edit profil gagal: ${profile.name} slot ${profile.slot} " +
+                            "sudah tidak ada",
+                    )
+                    Toast.makeText(
+                        this, "Profil sudah tidak ada.", Toast.LENGTH_SHORT,
+                    ).show()
+                } else {
+                    AppLog.log(
+                        this, AppLog.Category.PROFIL,
+                        "Profil diedit: ${updated.name} slot ${updated.slot} " +
+                            "host ${AppLog.hostOnly(updated.url)} " +
+                            if (urlChanged) "(URL diubah)" else "(URL tidak berubah)",
+                    )
+                    Toast.makeText(
+                        this, "Profil disimpan.", Toast.LENGTH_SHORT,
+                    ).show()
+                    refresh()
+                }
+            }
+            if (urlChanged) {
+                // Konfirmasi lanjut di atas dialog edit; Batal kembali
+                // ke dialog edit (belum tersimpan).
+                IconDialogs.showConfirm(
+                    context = this,
+                    iconRes = R.drawable.ic_warning,
+                    title = "URL diubah, lanjut?",
+                    message = getString(R.string.edit_url_warning),
+                    positiveLabel = "Tetap simpan",
+                    positiveIconRes = R.drawable.ic_check,
+                    destructive = true,
+                ) { save() }
+            } else {
+                save()
+            }
+        }
+        dialog.show()
+    }
+
+    /**
+     * Duplikat ke slot bebas terendah. Data/session TIDAK disalin:
+     * slot baru kosong dan harus login sendiri (dijelaskan di
+     * konfirmasi + toast sesudahnya).
+     */
+    private fun confirmDuplicate(profile: Profile) {
+        if (profiles.size >= ProfileStore.MAX_SLOTS) {
+            AppLog.log(
+                this, AppLog.Category.PROFIL,
+                "Duplikat profil ${profile.name} ditolak: slot penuh " +
+                    "(${ProfileStore.MAX_SLOTS}/${ProfileStore.MAX_SLOTS})",
+            )
+            Toast.makeText(
+                this,
+                "Slot penuh: maksimal ${ProfileStore.MAX_SLOTS} profil. " +
+                    "Hapus satu profil dulu untuk menduplikat.",
+                Toast.LENGTH_LONG,
+            ).show()
+            return
+        }
+        IconDialogs.showConfirm(
+            context = this,
+            iconRes = R.drawable.ic_content_copy,
+            title = "Duplikat profil?",
+            message = "${profile.name} akan disalin ke slot bebas terendah " +
+                "sebagai \"${profile.name} (salinan)\" dengan URL dan layanan " +
+                "yang sama. Data dan session login TIDAK disalin: slot baru " +
+                "kosong dan harus login sendiri.",
+            positiveLabel = "Duplikat",
+            positiveIconRes = R.drawable.ic_content_copy,
+        ) {
+            val copy = store.add(
+                profile.serviceKey,
+                "${profile.name} (salinan)",
+                profile.url,
+            )
+            if (copy == null) {
+                AppLog.log(
+                    this, AppLog.Category.PROFIL,
+                    "Duplikat profil ${profile.name} ditolak: slot penuh " +
+                        "(${ProfileStore.MAX_SLOTS}/${ProfileStore.MAX_SLOTS})",
+                )
+                Toast.makeText(
+                    this,
+                    "Slot penuh: maksimal ${ProfileStore.MAX_SLOTS} profil. " +
+                        "Hapus satu profil dulu untuk menduplikat.",
+                    Toast.LENGTH_LONG,
+                ).show()
+            } else {
+                AppLog.log(
+                    this, AppLog.Category.PROFIL,
+                    "Profil diduplikat: ${profile.name} slot ${profile.slot} -> " +
+                        "${copy.name} slot ${copy.slot} " +
+                        "host ${AppLog.hostOnly(copy.url)} " +
+                        "(data/session tidak disalin)",
+                )
+                Toast.makeText(
+                    this,
+                    "Salinan dibuat di slot ${copy.slot}. Data/session tidak " +
+                        "disalin, silakan login sendiri di profil salinan.",
+                    Toast.LENGTH_LONG,
+                ).show()
+                refresh()
+            }
+        }
+    }
+
+    /**
+     * Hapus data container slot ini saja lewat jalur SlotData yang
+     * sudah ada (Gecko: StorageController.clearDataForSessionContext,
+     * atau ditandai pending bila runtime belum hidup dan dibersihkan
+     * sebelum slot dibuka lagi). Profil tetap ada; user logout dari
+     * profil itu.
+     */
+    private fun confirmClearSlotData(profile: Profile) {
+        IconDialogs.showConfirm(
+            context = this,
+            iconRes = R.drawable.ic_warning,
+            title = "Hapus data slot?",
+            message = "Data ${profile.name} di slot ${profile.slot} akan " +
+                "dibersihkan dan kamu akan logout dari profil ini. " +
+                "Profilnya tetap ada, tapi harus login lagi saat dibuka. " +
+                "Kalau profilnya masih terbuka, tutup dulu.",
+            positiveLabel = getString(R.string.menu_clear_slot_data),
+            positiveIconRes = R.drawable.ic_delete,
+            destructive = true,
+        ) {
+            val cleaned = SlotData.deleteSlotData(this, profile.slot)
+            AppLog.log(
+                this, AppLog.Category.SLOT,
+                "Data slot ${profile.slot} profil ${profile.name} dihapus " +
+                    if (cleaned) {
+                        "(dibersihkan sekarang)"
+                    } else {
+                        "(ditandai menunggu, dibersihkan sebelum slot " +
+                            "dipakai lagi)"
+                    },
+            )
+            Toast.makeText(
+                this,
+                if (cleaned) {
+                    "Data slot ${profile.slot} dibersihkan. Profil tetap ada, " +
+                        "kamu sudah logout dari profil ini."
+                } else {
+                    "Data slot ${profile.slot} ditandai untuk dibersihkan " +
+                        "sebelum profil dibuka lagi. Profil tetap ada dan " +
+                        "kamu akan logout dari profil ini."
+                },
+                Toast.LENGTH_LONG,
+            ).show()
+            refresh()
+        }
+    }
+
+    private fun openProfile(profile: Profile, fromMenu: Boolean = false) {
+        if (fromMenu) {
+            AppLog.log(
+                this, AppLog.Category.PROFIL,
+                "Profil dibuka dari menu: ${profile.name} slot ${profile.slot} " +
+                    "host ${AppLog.hostOnly(profile.url)}",
+            )
+        }
         // Launch subclass Activity nyata milik slot ini (bukan alias:
         // android:process di alias diabaikan Android — bug v0.2.0).
         // Nama class HARUS package class eksplisit, bukan packageName:
@@ -556,6 +812,11 @@ class MainActivity : Activity() {
             view.findViewById<TextView>(R.id.profile_name).text = profile.name
             view.findViewById<TextView>(R.id.profile_domain).text = domainOf(profile.url)
             view.findViewById<TextView>(R.id.profile_slot).text = "Slot ${profile.slot}"
+            // Titik tiga membuka menu yang sama dengan tekan lama;
+            // kliknya tidak ikut membuka profil (tombol mengonsumsi
+            // sentuhannya sendiri, bukan item list).
+            view.findViewById<ImageButton>(R.id.profile_menu)
+                .setOnClickListener { showProfileMenu(profile) }
             return view
         }
     }

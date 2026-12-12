@@ -4,8 +4,10 @@ import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -57,10 +59,26 @@ object IconDialogs {
         val action: () -> Unit,
     )
 
-    /** Menu berikon (pengganti PopupMenu yang ikonnya tidak tampil andal). */
-    fun showMenu(context: Context, title: String, items: List<MenuItem>) {
+    /**
+     * Menu bawah (bottom sheet) berikon, tema light — pengganti
+     * PopupMenu yang ikonnya tidak tampil andal. Dialog ditempel ke
+     * bawah layar selebar penuh; latar layout-nya bg_bottom_sheet.
+     */
+    fun showMenu(
+        context: Context,
+        title: String,
+        subtitle: String? = null,
+        items: List<MenuItem>,
+    ) {
         val view = LayoutInflater.from(context).inflate(R.layout.dialog_menu, null)
         view.findViewById<TextView>(R.id.menu_title).text = title
+        val subtitleView = view.findViewById<TextView>(R.id.menu_subtitle)
+        if (subtitle.isNullOrBlank()) {
+            subtitleView.visibility = View.GONE
+        } else {
+            subtitleView.text = subtitle
+            subtitleView.visibility = View.VISIBLE
+        }
         val container = view.findViewById<LinearLayout>(R.id.menu_items)
         val dialog = AlertDialog.Builder(context).setView(view).create()
         view.findViewById<View>(R.id.menu_close).setOnClickListener { dialog.dismiss() }
@@ -83,6 +101,16 @@ object IconDialogs {
             container.addView(row)
         }
         dialog.show()
+        // Ukuran/gravitasi window diatur SESUDAH show supaya tidak
+        // ditimpa layout bawaan AlertDialog.
+        dialog.window?.apply {
+            setBackgroundDrawableResource(android.R.color.transparent)
+            setGravity(Gravity.BOTTOM)
+            setLayout(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
+        }
     }
 
     /**

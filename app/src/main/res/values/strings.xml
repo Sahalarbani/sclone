@@ -57,4 +57,11 @@
     <string name="menu_close_profile">Tutup profil</string>
     <string name="url_copied">URL disalin</string>
     <string name="error_title">Halaman gagal dimuat</string>
+    <string name="save">Simpan</string>
+    <string name="menu_open_profile">Buka</string>
+    <string name="edit_profile">Edit profil</string>
+    <string name="menu_duplicate_profile">Duplikat ke slot baru</string>
+    <string name="menu_clear_slot_data">Hapus data slot</string>
+    <string name="menu_delete_profile">Hapus profil</string>
+    <string name="edit_url_warning">URL diubah: session login tetap tersimpan di slot ini, jadi akun/situs bisa tidak nyambung. Kamu mungkin harus login lagi atau akunnya berbeda dari yang diharapkan.</string>
 </resources>
