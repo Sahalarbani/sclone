@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.LayoutInflater
@@ -21,8 +22,10 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import java.io.File
 
 /**
  * Proses main. TIDAK PERNAH membuat WebView — hanya daftar profil,
@@ -54,6 +57,10 @@ class MainActivity : Activity() {
     private var profileViewMode = ProfileViewMode.GRID
     private var currentTab = Tab.PROFILES
     private var logFilter = LogFilter.ALL
+    // Keadaan kartu Pembaruan (tab Debug, flavor gecko saja).
+    private var updateHandle: UpdateManager.DownloadHandle? = null
+    private var updateChecking = false
+    private var updateStatusOverride: String? = null
     private var visibleLogs: List<AppLog.Entry> = emptyList()
 
     companion object {
@@ -113,15 +120,19 @@ class MainActivity : Activity() {
         findViewById<ImageButton>(R.id.debug_refresh).setOnClickListener { refreshDebug() }
         findViewById<View>(R.id.debug_copy).setOnClickListener { copyLogs() }
         findViewById<View>(R.id.debug_clear).setOnClickListener { confirmClearLogs() }
+        setupUpdateCard()
 
         renderServices()
         selectTab(Tab.PROFILES)
+        maybeAutoCheckUpdate()
     }
 
     override fun onResume() {
         super.onResume()
         refresh()
         if (currentTab == Tab.DEBUG) refreshDebug()
+        // Izin install / file pending bisa berubah selagi di Settings.
+        refreshUpdateCard()
     }
 
     private fun simpleWatcher(onChange: (String) -> Unit): TextWatcher =
@@ -1054,6 +1065,317 @@ class MainActivity : Activity() {
         }
     }
 
+
+    // ---------------------------------------------------------------
+    // Pembaruan in-app (Gecko, GitHub Releases)
+    // ---------------------------------------------------------------
+
+    private fun setupUpdateCard() {
+        if (!UpdateManager.isGeckoFlavor(this)) {
+            // Flavor webview dibekukan: tidak ada jalur update Gecko.
+            findViewById<View>(R.id.update_card).visibility = View.GONE
+            return
+        }
+        // Bersihkan sisa unduhan lama (.part terputus / APK versi
+        // sebelumnya), pertahankan file pending yang siap dipasang.
+        UpdateManager.cleanupOldDownloads(
+            this, UpdateManager.pendingFile(this),
+        )
+        findViewById<View>(R.id.update_check)
+            .setOnClickListener { checkUpdate(manual = true) }
+        findViewById<View>(R.id.update_cancel).setOnClickListener {
+            updateHandle?.cancel()
+        }
+        findViewById<View>(R.id.update_install)
+            .setOnClickListener { installPendingUpdate() }
+        refreshUpdateCard()
+    }
+
+    private fun refreshUpdateCard() {
+        if (!UpdateManager.isGeckoFlavor(this)) return
+        val versionName = try {
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
+        } catch (_: Exception) {
+            "?"
+        }
+        findViewById<TextView>(R.id.update_installed).text =
+            "Versi terinstall: $versionName " +
+                "(${UpdateManager.installedVersionCode(this)})"
+        val pending = UpdateManager.pendingFile(this)
+        val pendingVersion = UpdateManager.pendingVersion(this)
+        findViewById<View>(R.id.update_install).visibility =
+            if (pending != null && updateHandle == null) {
+                View.VISIBLE
+            } else {
+                View.GONE
+            }
+        val status = updateStatusOverride ?: when {
+            pending != null ->
+                "Pembaruan ${pendingVersion ?: ""} sudah diunduh dan " +
+                    "terverifikasi, siap dipasang. " +
+                    UpdateManager.lastCheckText(this) + "."
+            else -> UpdateManager.lastCheckText(this) + "."
+        }
+        findViewById<TextView>(R.id.update_status).text = status
+    }
+
+    /** Cek otomatis saat app dibuka, maks sekali per 24 jam, diam. */
+    private fun maybeAutoCheckUpdate() {
+        if (!UpdateManager.isGeckoFlavor(this)) return
+        val elapsed = System.currentTimeMillis() -
+            UpdateManager.lastCheckMs(this)
+        if (elapsed < UpdateManager.AUTO_CHECK_INTERVAL_MS) return
+        checkUpdate(manual = false)
+    }
+
+    private fun checkUpdate(manual: Boolean) {
+        if (updateChecking || updateHandle != null) return
+        updateChecking = true
+        updateStatusOverride = "Mengecek pembaruan…"
+        refreshUpdateCard()
+        UpdateManager.checkAsync(this) { result ->
+            updateChecking = false
+            when (result) {
+                is UpdateManager.CheckResult.UpToDate -> {
+                    updateStatusOverride = null
+                    refreshUpdateCard()
+                    if (manual) {
+                        Toast.makeText(
+                            this,
+                            "Sudah versi terbaru " +
+                                "(${result.installedVersion}-gecko).",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }
+                is UpdateManager.CheckResult.UpdateAvailable -> {
+                    updateStatusOverride =
+                        "Pembaruan ${result.info.version}-gecko tersedia " +
+                            "(${UpdateManager.formatSize(result.info.sizeBytes)})."
+                    refreshUpdateCard()
+                    showUpdateDialog(result.info)
+                }
+                is UpdateManager.CheckResult.Error -> {
+                    // Cek otomatis gagal: diam di UI (tetap tercatat
+                    // di log Debug), status kembali ke terakhir dicek.
+                    updateStatusOverride =
+                        if (manual) result.message else null
+                    refreshUpdateCard()
+                    if (manual) {
+                        Toast.makeText(
+                            this, result.message, Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun showUpdateDialog(info: UpdateManager.ReleaseInfo) {
+        val view = LayoutInflater.from(this)
+            .inflate(R.layout.dialog_update, null)
+        view.findViewById<TextView>(R.id.update_dialog_version).text =
+            "Versi baru ${info.version}-gecko " +
+                "(terinstall ${UpdateManager.installedVersionName(this)}-gecko)"
+        view.findViewById<TextView>(R.id.update_dialog_size).text =
+            "Ukuran unduhan: ${UpdateManager.formatSize(info.sizeBytes)}"
+        val notes = info.notes.ifBlank { "Tidak ada catatan rilis." }
+        view.findViewById<TextView>(R.id.update_dialog_notes).text =
+            if (notes.length > 800) notes.take(800) + "…" else notes
+        val dialog = AlertDialog.Builder(this).setView(view).create()
+        view.findViewById<View>(R.id.update_dialog_later)
+            .setOnClickListener {
+                AppLog.log(
+                    this, AppLog.Category.UPDATE,
+                    "Pembaruan ${info.version} ditunda user",
+                )
+                dialog.dismiss()
+            }
+        view.findViewById<View>(R.id.update_dialog_download)
+            .setOnClickListener {
+                dialog.dismiss()
+                startUpdateDownload(info)
+            }
+        dialog.show()
+    }
+
+    private fun startUpdateDownload(info: UpdateManager.ReleaseInfo) {
+        val progressContainer =
+            findViewById<View>(R.id.update_progress_container)
+        val progressBar = findViewById<ProgressBar>(R.id.update_progress_bar)
+        val progressText =
+            findViewById<TextView>(R.id.update_progress_text)
+        progressContainer.visibility = View.VISIBLE
+        progressBar.progress = 0
+        progressText.text = "Mengunduh pembaruan ${info.version}…"
+        findViewById<View>(R.id.update_cancel).visibility = View.VISIBLE
+        findViewById<View>(R.id.update_install).visibility = View.GONE
+        updateStatusOverride =
+            "Mengunduh pembaruan ${info.version}-gecko…"
+        refreshUpdateCard()
+        updateHandle = UpdateManager.downloadAsync(
+            context = this,
+            info = info,
+            onProgress = { downloaded, total ->
+                val percent = if (total > 0) {
+                    (downloaded * 100 / total).toInt()
+                } else {
+                    0
+                }
+                progressBar.progress = percent
+                progressText.text =
+                    "Mengunduh… $percent% • " +
+                        "${UpdateManager.formatSize(downloaded)} dari " +
+                        UpdateManager.formatSize(total)
+            },
+            onDone = { _ ->
+                updateHandle = null
+                progressContainer.visibility = View.GONE
+                findViewById<View>(R.id.update_cancel).visibility =
+                    View.GONE
+                updateStatusOverride = null
+                refreshUpdateCard()
+                if (currentTab == Tab.DEBUG) refreshDebug()
+                IconDialogs.showConfirm(
+                    context = this,
+                    iconRes = R.drawable.ic_download,
+                    title = "Pembaruan siap dipasang",
+                    message = "Sclone Gecko ${info.version}-gecko sudah " +
+                        "diunduh dan terverifikasi. Pasang sekarang? " +
+                        "Data profil dan login tetap tersimpan.",
+                    positiveLabel = getString(R.string.update_install),
+                    positiveIconRes = R.drawable.ic_check,
+                ) { installPendingUpdate() }
+            },
+            onCancelled = {
+                updateHandle = null
+                progressContainer.visibility = View.GONE
+                findViewById<View>(R.id.update_cancel).visibility =
+                    View.GONE
+                updateStatusOverride = "Unduhan pembaruan dibatalkan."
+                refreshUpdateCard()
+                if (currentTab == Tab.DEBUG) refreshDebug()
+            },
+            onError = { message ->
+                updateHandle = null
+                progressContainer.visibility = View.GONE
+                findViewById<View>(R.id.update_cancel).visibility =
+                    View.GONE
+                updateStatusOverride = message
+                refreshUpdateCard()
+                if (currentTab == Tab.DEBUG) refreshDebug()
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            },
+        )
+    }
+
+    private fun installPendingUpdate() {
+        val file: File = UpdateManager.pendingFile(this) ?: run {
+            Toast.makeText(
+                this,
+                "File pembaruan tidak ada, cek pembaruan dulu.",
+                Toast.LENGTH_SHORT,
+            ).show()
+            refreshUpdateCard()
+            return
+        }
+        // Verifikasi ulang tepat sebelum installer dibuka.
+        val verifyError = UpdateManager.verifyArchive(this, file)
+        if (verifyError != null) {
+            AppLog.log(
+                this, AppLog.Category.UPDATE,
+                "Pasang dibatalkan, verifikasi ulang gagal: $verifyError",
+            )
+            UpdateManager.clearPending(this)
+            updateStatusOverride = verifyError
+            refreshUpdateCard()
+            Toast.makeText(this, verifyError, Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!packageManager.canRequestPackageInstalls()) {
+            AppLog.log(
+                this, AppLog.Category.UPDATE,
+                "Izin install unknown apps belum diberikan, " +
+                    "mengarahkan ke Settings",
+            )
+            IconDialogs.showConfirm(
+                context = this,
+                iconRes = R.drawable.ic_warning,
+                title = "Izin pasang aplikasi",
+                message = "Android butuh izin khusus supaya Sclone " +
+                    "boleh memasang pembaruannya sendiri. Buka " +
+                    "Settings, izinkan \"Install unknown apps\" " +
+                    "untuk Sclone, lalu kembali dan ketuk Pasang.",
+                positiveLabel = "Buka Settings",
+                positiveIconRes = R.drawable.ic_open_in_browser,
+            ) {
+                try {
+                    startActivity(
+                        Intent(
+                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:$packageName"),
+                        ),
+                    )
+                } catch (e: Exception) {
+                    AppLog.log(
+                        this, AppLog.Category.UPDATE,
+                        "Gagal membuka Settings izin install: " +
+                            (e.message ?: e.javaClass.simpleName),
+                    )
+                    Toast.makeText(
+                        this,
+                        "Tidak bisa membuka Settings izin install.",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            }
+            return
+        }
+        val uri = Uri.Builder()
+            .scheme("content")
+            .authority("$packageName.updatefileprovider")
+            .appendPath("updates")
+            .appendPath(file.name)
+            .build()
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        // Beri akses baca eksplisit ke installer sistem (selain flag
+        // di intent) supaya OEM installer tidak gagal membaca file.
+        for (installer in listOf(
+            "com.android.packageinstaller",
+            "com.google.android.packageinstaller",
+        )) {
+            try {
+                grantUriPermission(
+                    installer, uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            } catch (_: Exception) {
+            }
+        }
+        try {
+            startActivity(intent)
+            AppLog.log(
+                this, AppLog.Category.UPDATE,
+                "Installer dibuka untuk pembaruan " +
+                    (UpdateManager.pendingVersion(this) ?: "?"),
+            )
+        } catch (e: Exception) {
+            AppLog.log(
+                this, AppLog.Category.UPDATE,
+                "Gagal membuka installer: " +
+                    (e.message ?: e.javaClass.simpleName),
+            )
+            Toast.makeText(
+                this,
+                "Tidak bisa membuka installer Android.",
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+
     private fun domainOf(url: String): String =
         try {
             Uri.parse(url).host ?: url
@@ -1096,6 +1418,7 @@ class MainActivity : Activity() {
                 AppLog.Category.DOWNLOAD -> R.drawable.ic_download to R.color.accent
                 AppLog.Category.PROFIL -> R.drawable.ic_person to R.color.accent
                 AppLog.Category.SISTEM -> R.drawable.ic_info to R.color.accent
+                AppLog.Category.UPDATE -> R.drawable.ic_download to R.color.accent
             }
             icon.setImageResource(iconRes)
             icon.setColorFilter(getColor(colorRes))

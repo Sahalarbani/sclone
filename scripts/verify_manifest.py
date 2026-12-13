@@ -119,6 +119,43 @@ if ".contextId(" not in gecko_activity:
         "contextId sesi hilang dari WebViewActivity flavor gecko"
     )
 
+# In-app update: manifest main wajib punya permission install +
+# provider file APK yang tidak diekspor (akses hanya via grant URI).
+main_manifest = ET.parse(root / "app/src/main/AndroidManifest.xml")
+main_root = main_manifest.getroot()
+permissions = {
+    el.get(f"{NS}name") for el in main_root.findall("uses-permission")
+}
+if "android.permission.REQUEST_INSTALL_PACKAGES" not in permissions:
+    errors.append(
+        "manifest main: REQUEST_INSTALL_PACKAGES hilang "
+        "(in-app update tidak bisa memasang APK)"
+    )
+main_app = main_root.find("application")
+providers = {
+    el.get(f"{NS}name"): el for el in main_app.findall("provider")
+} if main_app is not None else {}
+update_provider = providers.get(".UpdateFileProvider")
+if update_provider is None:
+    errors.append("manifest main: provider .UpdateFileProvider hilang")
+else:
+    if update_provider.get(f"{NS}exported") != "false":
+        errors.append(
+            "manifest main: UpdateFileProvider harus exported=false"
+        )
+    if update_provider.get(f"{NS}grantUriPermissions") != "true":
+        errors.append(
+            "manifest main: UpdateFileProvider harus "
+            "grantUriPermissions=true"
+        )
+    if "${applicationId}.updatefileprovider" not in (
+        update_provider.get(f"{NS}authorities") or ""
+    ):
+        errors.append(
+            "manifest main: authorities UpdateFileProvider harus "
+            "${applicationId}.updatefileprovider"
+        )
+
 if errors:
     print("VERIFY MANIFEST GAGAL:")
     for e in errors:
@@ -127,5 +164,6 @@ if errors:
 print(
     "verify_manifest OK: webview 20 activity slot nyata :web1-:web20, "
     "gecko 20 activity slot nyata tanpa proses terpisah, "
-    "nol activity-alias ber-process di main/webview/gecko"
+    "nol activity-alias ber-process di main/webview/gecko, "
+    "provider+permission in-app update ada di manifest main"
 )

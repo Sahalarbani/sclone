@@ -35,6 +35,7 @@ object AppLog {
         DOWNLOAD("Download"),
         PROFIL("Profil"),
         SISTEM("Sistem"),
+        UPDATE("Update"),
     }
 
     data class Entry(val timeMillis: Long, val category: Category, val message: String) {

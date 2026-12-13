@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Jalur file yang boleh disajikan UpdateFileProvider ke installer:
+     hanya cacheDir/updates (APK pembaruan hasil unduhan in-app). -->
+<paths>
+    <cache-path name="updates" path="updates/" />
+</paths>

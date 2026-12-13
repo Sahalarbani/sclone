@@ -199,15 +199,42 @@ Android + satu identitas perangkat.
   chooser, izin kamera/mic/lokasi, download, progress, back, halaman
   error + coba lagi, restore sesi saat rekreasi.
 
-## Build
+## Build & rilis
 
 Build hanya lewat GitHub Actions (`.github/workflows/build.yml`):
-tiap push ke `main`/`gecko-variant` menjalankan kedua guard
-(`verify_slot_components.py` + `verify_manifest.py`), membangun debug
-APK kedua flavor (`assembleWebviewDebug` + `assembleGeckoDebug`),
-memverifikasi komponen slot di APK hasil build, dan mengunggahnya
-sebagai artifact terpisah: `out/Sclone-v0.3.0-debug.apk` dan
-`out/Sclone-Gecko-v0.4.0-debug.apk`. Tidak ada build lokal.
+tiap push ke `main` menjalankan kedua guard
+(`verify_slot_components.py` + `verify_manifest.py`), membangun
+**hanya flavor Gecko release** (`assembleGeckoRelease`, R8 +
+shrinkResources, ditandatangani keystore release tetap dari GitHub
+Actions secrets `SCLONE_*`), memverifikasi komponen slot + signature
+di APK hasil build, lalu menerbitkan GitHub Release dengan tag
+`v<versi>-gecko` dan asset `Sclone-Gecko-v<versi>.apk` (versi dibaca
+dari `app/build.gradle.kts`). Flavor webview dibekukan di 0.3.0 dan
+tidak dibangun CI lagi. Tidak ada build lokal.
+
+## Pembaruan in-app (0.5.0-gecko)
+
+Sclone Gecko mengecek GitHub Releases repo ini (endpoint `latest`,
+tanpa token): otomatis maks sekali/24 jam saat app dibuka, atau
+manual di tab Debug > Pembaruan. Versi dibandingkan numerik
+(semver tag vs versionName terinstall); downgrade tidak ditawarkan.
+Unduhan masuk `cacheDir/updates`, bisa dibatalkan, dan diverifikasi
+sebelum dipasang (package sama, versionCode lebih tinggi, signature
+sama dengan terinstall, SHA-256 cocok digest asset GitHub bila ada).
+Pemasangan lewat installer sistem (butuh izin "install unknown
+apps" untuk Sclone).
+
+Catatan signature: build debug lama (≤0.4.0) ditandatangani debug
+keystore yang berganti tiap run CI, jadi **install pertama versi
+release harus uninstall dulu** (data profil/login Gecko hilang).
+Sesudah itu semua update berikutnya mulus tanpa uninstall.
+
+Catatan ukuran: native lib Gecko (libxul dll, ±147 MiB) tidak lagi
+diekstrak ke penyimpanan (`extractNativeLibs=false`, dimuat langsung
+dari APK), jadi ukuran terinstall turun jauh. Konsekuensinya file
+APK unduhan lebih besar (±170 MiB) karena `.so` disimpan tidak
+terkompres di dalam APK. Ukuran unduhan selalu ditampilkan di dialog
+pembaruan sebelum mengunduh.
 
 ## Part berikutnya (rencana)
 

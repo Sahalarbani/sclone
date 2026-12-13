@@ -70,4 +70,11 @@
     <string name="icon_reloading">Memuat ikon situs…</string>
     <string name="icon_reloaded">Ikon situs diperbarui.</string>
     <string name="icon_reload_failed">Ikon situs gagal dimuat, ikon bahasa dipakai.</string>
+    <string name="update_title">Pembaruan</string>
+    <string name="update_check">Cek pembaruan</string>
+    <string name="update_download">Unduh</string>
+    <string name="update_later">Nanti</string>
+    <string name="update_install">Pasang</string>
+    <string name="update_available_title">Pembaruan tersedia</string>
+    <string name="cd_update_icon">Ikon pembaruan</string>
 </resources>

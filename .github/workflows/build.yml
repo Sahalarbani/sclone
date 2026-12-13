@@ -1,16 +1,21 @@
-name: Build debug APK
+name: Build Gecko release APK
 
+# Distribusi Sclone Gecko: satu push ke main = satu build release
+# signed + satu GitHub Release (tag v<versi>-gecko, asset
+# Sclone-Gecko-v<versi>.apk) yang dibaca in-app update.
+# Flavor webview dibekukan dan tidak dibangun lagi di CI.
 on:
   push:
-    branches: [main, gecko-variant]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: android-${{ github.ref }}
-  cancel-in-progress: true
+  # Jangan batalkan run yang sedang menerbitkan release.
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -27,9 +32,10 @@ jobs:
       - name: Verify slot component names (source)
         run: python3 scripts/verify_slot_components.py
 
-      # Guard bug isolasi v0.1.0/v0.2.0 (dari main): 20 activity slot
-      # nyata per flavor (webview :web<N>, gecko tanpa proses terpisah),
-      # nol activity-alias ber-process, subclass + suffix/contextId ada.
+      # Guard bug isolasi v0.1.0/v0.2.0: 20 activity slot nyata per
+      # flavor (webview :web<N>, gecko tanpa proses terpisah), nol
+      # activity-alias ber-process, subclass + suffix/contextId ada,
+      # plus provider/permission in-app update di manifest main.
       - name: Verify manifest isolation guard (source)
         run: python3 scripts/verify_manifest.py
 
@@ -47,39 +53,107 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build WebView flavor debug APK
-        run: ./gradlew assembleWebviewDebug --build-cache --parallel --stacktrace
+      # Versi dibaca dari flavor gecko di app/build.gradle.kts supaya
+      # tag/asset release tidak pernah basi hardcoded.
+      - name: Parse Gecko version
+        run: |
+          python3 - <<'PY'
+          import os, re, pathlib
+          text = pathlib.Path("app/build.gradle.kts").read_text()
+          gecko = text[text.index('create("gecko")'):]
+          version = re.search(r'versionName = "([0-9]+\.[0-9]+\.[0-9]+)"', gecko).group(1)
+          code = re.search(r'versionCode = (\d+)', gecko).group(1)
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              env.write(f"SCLONE_VERSION={version}\n")
+              env.write(f"SCLONE_VERSION_CODE={code}\n")
+              env.write(f"SCLONE_TAG=v{version}-gecko\n")
+              env.write(f"SCLONE_APK=Sclone-Gecko-v{version}.apk\n")
+          print("version", version, "versionCode", code)
+          PY
 
-      - name: Build Gecko flavor debug APK
-        run: ./gradlew assembleGeckoDebug --build-cache --parallel --stacktrace
+      # Keystore release dari secret base64 ke file temp runner.
+      # Tanpa secret build HARUS gagal jelas, bukan diam-diam unsigned
+      # (APK unsigned tidak bisa dipasang/dipakai in-app update).
+      - name: Decode release keystore
+        env:
+          SCLONE_KEYSTORE_BASE64: ${{ secrets.SCLONE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$SCLONE_KEYSTORE_BASE64" ]; then
+            echo "::error::Secret SCLONE_KEYSTORE_BASE64 kosong, release tidak bisa ditandatangani"
+            exit 1
+          fi
+          printf %s "$SCLONE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/sclone-release.keystore"
+          echo "SCLONE_KEYSTORE_PATH=$RUNNER_TEMP/sclone-release.keystore" >> "$GITHUB_ENV"
+          ls -l "$RUNNER_TEMP/sclone-release.keystore"
 
-      - name: Rename APKs
+      - name: Build Gecko release APK (signed, R8)
+        env:
+          SCLONE_KEYSTORE_PASSWORD: ${{ secrets.SCLONE_KEYSTORE_PASSWORD }}
+          SCLONE_KEY_ALIAS: ${{ secrets.SCLONE_KEY_ALIAS }}
+          SCLONE_KEY_PASSWORD: ${{ secrets.SCLONE_KEY_PASSWORD }}
+        run: ./gradlew assembleGeckoRelease --build-cache --parallel --stacktrace
+
+      - name: Rename APK
         run: |
           mkdir -p out
-          cp app/build/outputs/apk/webview/debug/app-webview-debug.apk out/Sclone-v0.3.0-debug.apk
-          cp app/build/outputs/apk/gecko/debug/app-gecko-debug.apk out/Sclone-Gecko-v0.4.0-debug.apk
-          ls -la out
+          cp app/build/outputs/apk/gecko/release/app-gecko-release.apk "out/$SCLONE_APK"
+          ls -lh out
+          sha256sum "out/$SCLONE_APK"
 
       # Guard yang sama di APK hasil build: class slot harus ada di dex
-      # dan terdaftar di manifest, untuk kedua applicationId flavor.
-      - name: Verify slot component names (APKs)
-        run: >-
-          python3 scripts/verify_slot_components.py
-          out/Sclone-v0.3.0-debug.apk
-          out/Sclone-Gecko-v0.4.0-debug.apk
+      # dan terdaftar di manifest hasil merge.
+      - name: Verify slot component names (APK)
+        run: python3 scripts/verify_slot_components.py "out/$SCLONE_APK"
 
-      - name: Upload WebView debug APK
+      # Bukti signing + identitas APK di log CI (fingerprint publik).
+      - name: Verify APK signature and identity
+        run: |
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "out/$SCLONE_APK" | grep -E "Signer #1 certificate (SHA-256|SHA-1) digest"
+          "$ANDROID_HOME/build-tools/34.0.0/aapt2" dump badging "out/$SCLONE_APK" | head -5
+          python3 - <<'PY'
+          import os, zipfile
+          apk = f"out/{os.environ['SCLONE_APK']}"
+          with zipfile.ZipFile(apk) as z:
+              for i in sorted(z.infolist(), key=lambda x: -x.file_size)[:8]:
+                  print(f"{i.filename} raw={i.file_size/1048576:.2f}MiB comp={i.compress_size/1048576:.2f}MiB method={i.compress_type}")
+              dex = [i for i in z.infolist() if i.filename.endswith('.dex')]
+              print("dex total MiB", round(sum(i.file_size for i in dex)/1048576, 2),
+                    [(i.filename, round(i.file_size/1048576, 2)) for i in dex])
+              so = [i for i in z.infolist() if i.filename.endswith('.so')]
+              print("native libs", len(so),
+                    "raw MiB", round(sum(i.file_size for i in so)/1048576, 2),
+                    "stored/comp MiB", round(sum(i.compress_size for i in so)/1048576, 2))
+          PY
+
+      - name: Upload Gecko release APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: sclone-debug-${{ github.sha }}
-          path: out/Sclone-v0.3.0-debug.apk
+          name: sclone-gecko-release-${{ github.sha }}
+          path: out/${{ env.SCLONE_APK }}
           if-no-files-found: error
           retention-days: 14
 
-      - name: Upload Gecko debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: sclone-gecko-debug-${{ github.sha }}
-          path: out/Sclone-Gecko-v0.4.0-debug.apk
-          if-no-files-found: error
-          retention-days: 14
+      # Publikasi release idempotent: rerun versi sama meng-upload
+      # ulang asset dengan --clobber, bukan gagal.
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > release-notes.md <<NOTES
+          Sclone Gecko v$SCLONE_VERSION (versionCode $SCLONE_VERSION_CODE).
+
+          - In-app update dari GitHub Releases: cek otomatis maks sekali/24 jam, atau manual di tab Debug > Pembaruan. Unduhan diverifikasi (package, versionCode, signature, SHA-256) sebelum dipasang.
+          - Release ditandatangani keystore tetap Sclone. PENTING: versi debug lama (0.4.0 ke bawah) signature-nya berbeda, jadi install pertama versi ini harus uninstall dulu (data profil/login Gecko hilang), sesudah itu update berikutnya mulus tanpa uninstall.
+          - Native lib tidak diekstrak lagi (extractNativeLibs=false): ukuran terinstall turun jauh, tapi file APK unduhan lebih besar karena libxul disimpan tidak terkompres.
+          - R8 + shrinkResources aktif untuk build release.
+          NOTES
+          if gh release view "$SCLONE_TAG" >/dev/null 2>&1; then
+            echo "Release $SCLONE_TAG sudah ada, upload ulang asset (--clobber)"
+            gh release upload "$SCLONE_TAG" "out/$SCLONE_APK" --clobber
+          else
+            gh release create "$SCLONE_TAG" "out/$SCLONE_APK" \
+              --title "Sclone Gecko v$SCLONE_VERSION" \
+              --notes-file release-notes.md
+          fi
+          gh release view "$SCLONE_TAG" --json tagName,url,assets \
+            --jq '{tag: .tagName, url: .url, assets: [.assets[] | {name, size, digest}]}'
