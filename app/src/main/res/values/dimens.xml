@@ -28,4 +28,12 @@
     <dimen name="radius_tile">14dp</dimen>
     <!-- ruang bawah konten di atas navbar floating: 64 + 12 + 12 -->
     <dimen name="content_bottom_padding">88dp</dimen>
+    <!-- Tinggi minimum kartu grid 2 kolom (folder/akun/tambah akun),
+         sama untuk ketiganya supaya sebaris seragam: padding 12+12,
+         tile 48, margin 12, nama 2 baris ~34, margin 4, domain ~14,
+         margin 12, badge 28 = 176. Root kartu WAJIB wrap_content,
+         bukan match_parent: baris grid wrap_content di dalam
+         ScrollView tidak punya tinggi induk pasti, match_parent
+         membuat kartu kolaps tidak terlihat (bug 0.5.2). -->
+    <dimen name="grid_card_min_height">176dp</dimen>
 </resources>

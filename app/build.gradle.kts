@@ -46,14 +46,16 @@ android {
         create("gecko") {
             dimension = "engine"
             applicationIdSuffix = ".gecko"
-            // 0.5.2-gecko: home folder layanan (satu kartu per
-            // layanan/domain, isi folder grid akun 2 kolom).
+            // 0.5.3-gecko: hotfix kartu folder/akun grid tidak
+            // muncul di home/folder/pencarian (root layout
+            // match_parent di baris wrap_content ScrollView kolaps;
+            // sekarang wrap_content + minHeight seragam).
             // Batasan crash v0.5.0 tetap: R8/shrink mati dan native
             // lib diekstrak (perilaku v0.5.1 yang terbukti jalan di
             // HP user). In-app update + signing release tetap, jadi
             // update dari v0.5.1 bisa menimpa tanpa uninstall.
-            versionCode = 9
-            versionName = "0.5.2"
+            versionCode = 10
+            versionName = "0.5.3"
             versionNameSuffix = "-gecko"
             // GeckoView arm64 saja supaya APK tidak meledak oleh ABI lain.
             // Konsekuensi: varian ini tidak jalan di HP 32-bit.

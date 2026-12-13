@@ -489,7 +489,14 @@ class MainActivity : Activity() {
         )
     }
 
-    /** Baris grid 2 kolom, gap 12, sel kosong penyeimbang di akhir. */
+    /**
+     * Baris grid 2 kolom, gap 12, sel kosong penyeimbang di akhir.
+     * Tinggi baris wrap_content di dalam ScrollView, jadi root kartu
+     * WAJIB wrap_content (match_parent kolaps tidak terlihat, bug
+     * 0.5.2; dijaga scripts/verify_grid_layouts.py). Tinggi kartu
+     * sebaris disamakan setelah layout ke kartu tertinggi supaya
+     * folder/akun/tambah-akun seragam di semua skala font.
+     */
     private fun twoColumnRows(
         container: LinearLayout,
         builders: List<(LinearLayout) -> View>,
@@ -504,6 +511,7 @@ class MainActivity : Activity() {
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                 ).apply { bottomMargin = dp(12) }
             }
+            val cards = mutableListOf<View>()
             for (index in 0 until 2) {
                 if (index > 0) {
                     layout.addView(View(this).apply {
@@ -518,7 +526,22 @@ class MainActivity : Activity() {
                         )
                     })
                 } else {
-                    layout.addView(builder(layout))
+                    val card = builder(layout)
+                    cards.add(card)
+                    layout.addView(card)
+                }
+            }
+            if (cards.size > 1) {
+                layout.post {
+                    val tallest = cards.maxOf { it.height }
+                    if (tallest > 0) {
+                        for (card in cards) {
+                            if (card.height != tallest) {
+                                card.layoutParams.height = tallest
+                                card.requestLayout()
+                            }
+                        }
+                    }
                 }
             }
             container.addView(layout)

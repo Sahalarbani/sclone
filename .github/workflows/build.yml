@@ -39,6 +39,13 @@ jobs:
       - name: Verify manifest isolation guard (source)
         run: python3 scripts/verify_manifest.py
 
+      # Guard bug 0.5.2: root layout kartu grid (item_*_grid.xml)
+      # tidak boleh layout_height match_parent — baris grid
+      # wrap_content di dalam ScrollView membuat kartu kolaps
+      # tidak terlihat (header kategori tampil, kartu hilang).
+      - name: Verify grid card layouts (source)
+        run: python3 scripts/verify_grid_layouts.py
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -142,9 +149,9 @@ jobs:
           cat > release-notes.md <<NOTES
           Sclone Gecko v$SCLONE_VERSION (versionCode $SCLONE_VERSION_CODE).
 
-          - Home folder layanan: satu kartu per layanan/domain (badge jumlah akun), ketuk membuka grid akun 2 kolom + kartu Akun baru. Pencarian nama profil/layanan langsung membuka akun.
+          - Hotfix 0.5.3: kartu folder layanan di home, grid akun di dalam folder (+ kartu Akun baru), dan grid hasil pencarian sekarang tampil (di 0.5.2 kartu grid kolaps tidak terlihat karena root layout match_parent di baris wrap_content dalam ScrollView). Home tetap satu kartu per layanan/domain, ketuk membuka folder.
           - In-app update dari GitHub Releases: cek otomatis maks sekali/24 jam, atau manual di tab Debug > Pembaruan. Unduhan diverifikasi (package, versionCode, signature, SHA-256) sebelum dipasang.
-          - Release ditandatangani keystore tetap Sclone, signature sama dengan 0.5.1: update dari dalam aplikasi mulus tanpa uninstall, data profil/login tetap. (Versi debug lama 0.4.0 ke bawah signature-nya berbeda dan harus uninstall dulu.)
+          - Release ditandatangani keystore tetap Sclone, signature sama dengan 0.5.2: update dari dalam aplikasi mulus tanpa uninstall, data profil/login tetap. (Versi debug lama 0.4.0 ke bawah signature-nya berbeda dan harus uninstall dulu.)
           - Native lib diekstrak saat install (extractNativeLibs=true) dan R8/shrinkResources mati, sama seperti hotfix 0.5.1 yang terbukti jalan: stabilitas di atas ukuran.
           NOTES
           if gh release view "$SCLONE_TAG" >/dev/null 2>&1; then

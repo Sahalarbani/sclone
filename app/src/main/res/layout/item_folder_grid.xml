@@ -4,8 +4,9 @@
      supaya tinggi seragam dengan kartu akun), domain, badge
      "N akun", chevron penanda bisa dibuka. Ketuk membuka folder. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="0dp" android:layout_height="match_parent"
+    android:layout_width="0dp" android:layout_height="wrap_content"
     android:layout_weight="1" android:background="@drawable/bg_card"
+    android:minHeight="@dimen/grid_card_min_height"
     android:clickable="true" android:focusable="true"
     android:orientation="vertical" android:padding="12dp">
     <LinearLayout
