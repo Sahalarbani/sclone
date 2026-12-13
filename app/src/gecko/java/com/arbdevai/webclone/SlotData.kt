@@ -203,11 +203,11 @@ object SlotData {
             try {
                 runtime.storageController.getAllPermissions().accept(
                     { permissions -> onBarrier(number, permissions) },
-                    { error: Throwable ->
+                    { error: Throwable? ->
                         AppLog.log(
                             context, AppLog.Category.ERROR,
                             "Pembersihan data slot $slot gagal barrier: " +
-                                error.javaClass.simpleName,
+                                (error?.javaClass?.simpleName ?: "?"),
                         )
                         answer(ClearOutcome.FAILED)
                     },
