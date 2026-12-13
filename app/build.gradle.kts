@@ -46,11 +46,14 @@ android {
         create("gecko") {
             dimension = "engine"
             applicationIdSuffix = ".gecko"
-            // 0.5.0-gecko: in-app update dari GitHub Releases +
-            // release signed keystore tetap + R8/shrinkResources +
-            // native lib tanpa ekstrak (installed lebih kecil).
-            versionCode = 7
-            versionName = "0.5.0"
+            // 0.5.1-gecko: hotfix crash native v0.5.0 saat membuka
+            // profil (SIGSEGV thread launcher libxul/libnss3 di HP
+            // user). Dua variabel berisiko v0.5.0 dikembalikan ke
+            // perilaku v0.4.0 yang terbukti jalan: R8/shrink mati
+            // dan native lib diekstrak lagi. In-app update + signing
+            // release tetap, jadi update dari v0.5.0 bisa menimpa.
+            versionCode = 8
+            versionName = "0.5.1"
             versionNameSuffix = "-gecko"
             // GeckoView arm64 saja supaya APK tidak meledak oleh ABI lain.
             // Konsekuensi: varian ini tidak jalan di HP 32-bit.
@@ -73,13 +76,15 @@ android {
 
     buildTypes {
         release {
-            // R8 + shrinkResources: classes.dex debug 10,3 MiB harus
-            // menyusut. Keep rules GeckoView datang dari consumer
-            // rules AAR Mozilla; keep tambahan kita di
-            // proguard-rules.pro (nama class slot yang dibangun dari
-            // string tidak boleh di-obfuscate).
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // R8 + shrinkResources DIMATIKAN di hotfix 0.5.1.
+            // v0.5.0 crash native saat membuka profil; R8 adalah
+            // salah satu dari dua variabel yang berubah dari
+            // v0.4.0 (consumer rules GeckoView 128 tidak menjaga
+            // semua kelas JNI/refleksi, mis. SnakeYAML). Keselamatan
+            // runtime di atas ukuran dex; optimasi dicoba lagi
+            // terpisah dengan tes HP, bukan di hotfix.
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -101,17 +106,15 @@ android {
 
     packaging {
         jniLibs {
-            // useLegacyPackaging=false: .so disimpan TIDAK terkompres
-            // + page-aligned di APK dan extractNativeLibs=false,
-            // jadi Android memuat libxul langsung dari APK tanpa
-            // mengekstrak salinan 147 MiB ke penyimpanan.
-            // Tradeoff terukur dari APK v0.4.0 (raw .so 146,9 MiB,
-            // terkompres 65,0 MiB): unduhan naik 88 -> ~170 MiB,
-            // tapi ukuran terinstall turun ~235 -> ~170 MiB
-            // (belum data profil/cache). GeckoView mendukung
-            // extractNativeLibs=false sejak m76; kita di 128.
-            // Split/AAB tidak cocok untuk sideload GitHub Release.
-            useLegacyPackaging = false
+            // useLegacyPackaging=true: kembali ke perilaku v0.4.0,
+            // .so terkompres di APK dan diekstrak Android saat
+            // install (extractNativeLibs=true di manifest gecko).
+            // v0.5.0 memuat libxul langsung dari base.apk dan crash
+            // native di HP user; variabel kedua yang dikembalikan.
+            // Tradeoff: unduhan turun lagi ke ~88 MiB, ukuran
+            // terinstall naik lagi (~235 MiB + data). Ukuran
+            // dikorbankan demi runtime yang terbukti jalan.
+            useLegacyPackaging = true
         }
     }
 }

@@ -27,3 +27,9 @@
 # (CI 49136379355). dontwarn, bukan keep: class-nya memang tidak ada.
 -dontwarn java.beans.**
 -dontwarn org.yaml.snakeyaml.**
+
+# Hotfix 0.5.1: R8 dimatikan. Aturan di bawah asuransi bila R8
+# dinyalakan lagi nanti — seluruh GeckoView + SnakeYAML (diakses
+# JNI/refleksi, consumer rules AAR 128 tidak lengkap) dijaga utuh.
+-keep class org.mozilla.** { *; }
+-keep class org.yaml.snakeyaml.** { *; }

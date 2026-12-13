@@ -204,8 +204,8 @@ Android + satu identitas perangkat.
 Build hanya lewat GitHub Actions (`.github/workflows/build.yml`):
 tiap push ke `main` menjalankan kedua guard
 (`verify_slot_components.py` + `verify_manifest.py`), membangun
-**hanya flavor Gecko release** (`assembleGeckoRelease`, R8 +
-shrinkResources, ditandatangani keystore release tetap dari GitHub
+**hanya flavor Gecko release** (`assembleGeckoRelease`, tanpa
+R8/shrink sejak hotfix 0.5.1, ditandatangani keystore release tetap dari GitHub
 Actions secrets `SCLONE_*`), memverifikasi komponen slot + signature
 di APK hasil build, lalu menerbitkan GitHub Release dengan tag
 `v<versi>-gecko` dan asset `Sclone-Gecko-v<versi>.apk` (versi dibaca
@@ -229,12 +229,18 @@ keystore yang berganti tiap run CI, jadi **install pertama versi
 release harus uninstall dulu** (data profil/login Gecko hilang).
 Sesudah itu semua update berikutnya mulus tanpa uninstall.
 
-Catatan ukuran: native lib Gecko (libxul dll, ±147 MiB) tidak lagi
-diekstrak ke penyimpanan (`extractNativeLibs=false`, dimuat langsung
-dari APK), jadi ukuran terinstall turun jauh. Konsekuensinya file
-APK unduhan lebih besar (±170 MiB) karena `.so` disimpan tidak
-terkompres di dalam APK. Ukuran unduhan selalu ditampilkan di dialog
-pembaruan sebelum mengunduh.
+Catatan ukuran + hotfix 0.5.1: v0.5.0 crash native (SIGSEGV thread
+launcher, libxul/libnss3) saat membuka profil di HP user. Dua
+variabel yang berubah dari v0.4.0 yang jalan — R8/shrinkResources
+dan native lib dimuat langsung dari APK (`extractNativeLibs=false`)
+— dikembalikan ke perilaku v0.4.0: R8/shrink mati, native lib
+diekstrak lagi (`extractNativeLibs=true`). Konsekuensinya APK
+unduhan kembali ±88 MiB tetapi ukuran terinstall naik lagi
+(±235 MiB + data profil/cache). Keselamatan runtime di atas ukuran;
+optimasi dicoba lagi terpisah dengan tes HP. Sejak 0.5.1 crash juga
+dicatat ke log Debug: uncaught exception Java langsung, crash
+native dilaporkan saat aplikasi dibuka berikutnya lewat
+ApplicationExitInfo (waktu, reason, status).
 
 ## Part berikutnya (rencana)
 
