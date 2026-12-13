@@ -7,6 +7,7 @@ import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
@@ -43,8 +44,6 @@ class MainActivity : Activity() {
 
     private enum class LogFilter { ALL, SLOT, NAV, ERROR }
 
-    private enum class ProfileViewMode { GRID, LIST }
-
     private lateinit var store: ProfileStore
     private lateinit var emptyView: View
     private lateinit var searchInput: EditText
@@ -53,8 +52,13 @@ class MainActivity : Activity() {
     private lateinit var serviceSearchClear: ImageButton
     private var profiles: List<Profile> = emptyList()
     private var visibleProfiles: List<Profile> = emptyList()
-    // Bawaan grid 2 kolom; pilihan user persisten (lihat onCreate).
-    private var profileViewMode = ProfileViewMode.GRID
+    // Folder layanan yang sedang dibuka di tab Profil (null = home).
+    // Kunci folder: "svc:<serviceKey>" layanan bawaan,
+    // "custom:<host>" situs custom per domain (lihat folderKeyOf).
+    // Toggle grid/daftar lama dihapus di 0.5.2: home folder dan isi
+    // folder sama-sama grid 2 kolom sesuai desain yang disetujui;
+    // mode daftar akan merusak konsep folder dan membingungkan.
+    private var openFolderKey: String? = null
     private var currentTab = Tab.PROFILES
     private var logFilter = LogFilter.ALL
     // Keadaan kartu Pembaruan (tab Debug, flavor gecko saja).
@@ -63,30 +67,24 @@ class MainActivity : Activity() {
     private var updateStatusOverride: String? = null
     private var visibleLogs: List<AppLog.Entry> = emptyList()
 
-    companion object {
-        private const val UI_PREFS = "webclone_ui"
-        private const val KEY_PROFILE_VIEW_MODE = "profile_view_mode"
-    }
+    /** Satu folder layanan di home: layanan bawaan atau satu domain custom. */
+    private data class ServiceFolder(
+        val key: String,
+        val category: ServiceCategory,
+        val service: Service?,
+        val displayName: String,
+        val domain: String,
+        /** Akun terurut lastOpenedAt terbaru -> nama -> slot. */
+        val accounts: List<Profile>,
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         store = ProfileStore(this)
         emptyView = findViewById(R.id.empty_view)
-        profileViewMode = if (
-            getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
-                .getString(KEY_PROFILE_VIEW_MODE, null) ==
-                ProfileViewMode.LIST.name
-        ) {
-            ProfileViewMode.LIST
-        } else {
-            ProfileViewMode.GRID
-        }
-        styleProfileViewToggle()
-        findViewById<ImageButton>(R.id.profile_view_grid)
-            .setOnClickListener { setProfileViewMode(ProfileViewMode.GRID) }
-        findViewById<ImageButton>(R.id.profile_view_list)
-            .setOnClickListener { setProfileViewMode(ProfileViewMode.LIST) }
+        findViewById<ImageButton>(R.id.folder_back)
+            .setOnClickListener { closeFolder() }
         searchInput = findViewById(R.id.search_input)
         searchClear = findViewById(R.id.search_clear)
         serviceSearchInput = findViewById(R.id.service_search_input)
@@ -109,7 +107,15 @@ class MainActivity : Activity() {
         })
         serviceSearchClear.setOnClickListener { serviceSearchInput.setText("") }
 
-        findViewById<View>(R.id.tab_profiles).setOnClickListener { selectTab(Tab.PROFILES) }
+        findViewById<View>(R.id.tab_profiles).setOnClickListener {
+            // Ketuk tab Profil saat sudah di dalam folder = kembali
+            // ke home folder; dari tab lain, keadaan folder dipertahankan.
+            if (currentTab == Tab.PROFILES && openFolderKey != null) {
+                closeFolder()
+            } else {
+                selectTab(Tab.PROFILES)
+            }
+        }
         findViewById<View>(R.id.tab_services).setOnClickListener { selectTab(Tab.SERVICES) }
         findViewById<View>(R.id.tab_debug).setOnClickListener { selectTab(Tab.DEBUG) }
 
@@ -133,6 +139,18 @@ class MainActivity : Activity() {
         if (currentTab == Tab.DEBUG) refreshDebug()
         // Izin install / file pending bisa berubah selagi di Settings.
         refreshUpdateCard()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        // Back dari folder kembali ke home, tidak keluar aplikasi.
+        // Back dari home (atau tab lain) perilaku normal.
+        if (currentTab == Tab.PROFILES && openFolderKey != null) {
+            closeFolder()
+        } else {
+            @Suppress("DEPRECATION")
+            super.onBackPressed()
+        }
     }
 
     private fun simpleWatcher(onChange: (String) -> Unit): TextWatcher =
@@ -180,6 +198,18 @@ class MainActivity : Activity() {
         applyFilter()
     }
 
+    /**
+     * Satu-satunya jalur render tab Profil, tiga keadaan:
+     * 1. Folder terbuka (pencarian kosong): header folder + grid akun
+     *    2 kolom + kartu "+ Akun baru". Folder yang akun terakhirnya
+     *    dihapus/edit pindah domain tidak ditemukan lagi -> otomatis
+     *    kembali home dan foldernya hilang.
+     * 2. Pencarian terisi: hasil akun grid 2 kolom (nama layanan
+     *    terlihat di kartu), ketuk langsung membuka profil tanpa
+     *    masuk folder. Mengosongkan pencarian kembali ke folder home.
+     * 3. Home: satu kartu folder per layanan/domain, dikelompokkan
+     *    AI / Sosial / Custom, kategori kosong disembunyikan.
+     */
     private fun applyFilter() {
         val query = searchInput.text.toString().trim().lowercase()
         visibleProfiles = if (query.isEmpty()) {
@@ -189,11 +219,58 @@ class MainActivity : Activity() {
                 val service = Services.byKey(profile.serviceKey)
                 profile.name.lowercase().contains(query) ||
                     (service?.name?.lowercase()?.contains(query) == true) ||
+                    folderDisplayNameOf(profile).lowercase().contains(query) ||
                     domainOf(profile.url).lowercase().contains(query)
             }
         }
-        renderProfiles()
-        val empty = visibleProfiles.isEmpty()
+        val folder = if (query.isEmpty() && openFolderKey != null) {
+            foldersOf(profiles).firstOrNull { it.key == openFolderKey }
+        } else {
+            null
+        }
+        if (query.isEmpty() && openFolderKey != null && folder == null) {
+            openFolderKey = null
+        }
+        val inFolder = folder != null
+        findViewById<View>(R.id.home_header).visibility =
+            if (inFolder) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.chip_row).visibility =
+            if (inFolder) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.search_row).visibility =
+            if (inFolder) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.add_container).visibility =
+            if (inFolder) View.GONE else View.VISIBLE
+        val folderHeader = findViewById<View>(R.id.folder_header)
+        folderHeader.visibility = if (inFolder) View.VISIBLE else View.GONE
+        if (folder != null) {
+            applyFolderTile(
+                folderHeader.findViewById(R.id.folder_header_tile),
+                folderHeader.findViewById(R.id.folder_header_tile_icon),
+                folder,
+            )
+            folderHeader.findViewById<TextView>(R.id.folder_title).text =
+                folder.displayName
+            folderHeader.findViewById<TextView>(R.id.folder_subtitle).text =
+                "${folder.accounts.size} akun • ${folder.domain}"
+        }
+        val container = findViewById<LinearLayout>(R.id.profiles_container)
+        container.removeAllViews()
+        val empty = when {
+            folder != null -> {
+                renderFolder(container, folder)
+                false
+            }
+            query.isNotEmpty() -> {
+                if (visibleProfiles.isNotEmpty()) {
+                    renderSearchResults(container)
+                }
+                visibleProfiles.isEmpty()
+            }
+            else -> {
+                if (profiles.isNotEmpty()) renderHomeFolders(container)
+                profiles.isEmpty()
+            }
+        }
         emptyView.visibility = if (empty) View.VISIBLE else View.GONE
         findViewById<View>(R.id.profile_scroll).visibility =
             if (empty) View.GONE else View.VISIBLE
@@ -211,57 +288,138 @@ class MainActivity : Activity() {
         }
     }
 
-    /**
-     * Ganti tampilan grid/daftar: persisten + tercatat di log Debug
-     * (kategori SISTEM, tanpa data profil/pencarian apa pun).
-     */
-    private fun setProfileViewMode(mode: ProfileViewMode) {
-        if (mode == profileViewMode) return
-        profileViewMode = mode
-        getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE).edit()
-            .putString(KEY_PROFILE_VIEW_MODE, mode.name).apply()
-        AppLog.log(
-            this, AppLog.Category.SISTEM,
-            "Tampilan profil diubah ke " +
-                if (mode == ProfileViewMode.GRID) "grid" else "daftar",
-        )
-        styleProfileViewToggle()
-        renderProfiles()
+    private fun openFolder(key: String) {
+        openFolderKey = key
+        val folder = foldersOf(profiles).firstOrNull { it.key == key }
+        if (folder != null) {
+            AppLog.log(
+                this, AppLog.Category.SISTEM,
+                "Folder layanan dibuka: ${folder.displayName} " +
+                    "(${folder.accounts.size} akun)",
+            )
+        }
+        if (searchInput.text.isNotEmpty()) {
+            // Watcher pencarian yang me-render keadaan folder.
+            searchInput.setText("")
+        } else {
+            applyFilter()
+        }
+        findViewById<View>(R.id.profile_scroll).scrollTo(0, 0)
     }
 
-    private fun styleProfileViewToggle() {
-        val grid = findViewById<ImageButton>(R.id.profile_view_grid)
-        val list = findViewById<ImageButton>(R.id.profile_view_list)
-        val gridActive = profileViewMode == ProfileViewMode.GRID
-        grid.background = if (gridActive) {
-            getDrawable(R.drawable.bg_tab_active)
-        } else {
-            null
-        }
-        list.background = if (gridActive) {
-            null
-        } else {
-            getDrawable(R.drawable.bg_tab_active)
-        }
-        grid.setColorFilter(
-            getColor(if (gridActive) R.color.accent else R.color.ink_secondary),
+    private fun closeFolder() {
+        openFolderKey = null
+        applyFilter()
+        findViewById<View>(R.id.profile_scroll).scrollTo(0, 0)
+    }
+
+    /** Urutan akun di folder/hasil pencarian: terbaru, nama, slot. */
+    private fun sortedAccounts(accounts: List<Profile>): List<Profile> =
+        accounts.sortedWith(
+            compareByDescending<Profile> { it.lastOpenedAt }
+                .thenBy { it.name.lowercase() }
+                .thenBy { it.slot },
         )
-        list.setColorFilter(
-            getColor(if (gridActive) R.color.ink_secondary else R.color.accent),
+
+    /**
+     * Kelompokkan profil jadi folder: layanan bawaan per serviceKey,
+     * situs custom (dan serviceKey tak dikenal) per host/domain
+     * supaya custom berbeda tidak tercampur. www. dan tanpa www.
+     * dianggap domain yang sama.
+     */
+    private fun foldersOf(all: List<Profile>): List<ServiceFolder> =
+        all.groupBy { folderKeyOf(it) }.map { (key, accounts) ->
+            val first = accounts.first()
+            val builtin = Services.byKey(first.serviceKey)
+                ?.takeIf { it.key != Services.CUSTOM_KEY }
+            val host = hostOf(first.url)
+            ServiceFolder(
+                key = key,
+                category = builtin?.category ?: ServiceCategory.CUSTOM,
+                service = builtin ?: Services.CUSTOM,
+                displayName = builtin?.name ?: customDisplayName(host),
+                domain = builtin?.let { domainOf(it.url) }
+                    ?: host.ifBlank { getString(R.string.category_custom) },
+                accounts = sortedAccounts(accounts),
+            )
+        }
+
+    private fun folderKeyOf(profile: Profile): String {
+        val builtin = Services.byKey(profile.serviceKey)
+            ?.takeIf { it.key != Services.CUSTOM_KEY }
+        return if (builtin != null) {
+            "svc:${builtin.key}"
+        } else {
+            "custom:${hostOf(profile.url)}"
+        }
+    }
+
+    private fun folderDisplayNameOf(profile: Profile): String {
+        val builtin = Services.byKey(profile.serviceKey)
+            ?.takeIf { it.key != Services.CUSTOM_KEY }
+        return builtin?.name ?: customDisplayName(hostOf(profile.url))
+    }
+
+    private fun hostOf(url: String): String =
+        try {
+            Uri.parse(url).host?.lowercase()?.removePrefix("www.") ?: ""
+        } catch (_: Exception) {
+            ""
+        }
+
+    /**
+     * Nama folder custom dari domain: label utama domain, mis.
+     * "mail.example.co.id" -> "Example", "my-site.com" -> "My Site".
+     * Domain persisnya tetap tampil sebagai subjudul kartu/header.
+     */
+    private fun customDisplayName(host: String): String {
+        if (host.isBlank()) return Services.CUSTOM.name
+        val labels = host.split('.').filter { it.isNotBlank() }
+        if (labels.isEmpty()) return Services.CUSTOM.name
+        val secondLevel = setOf("co", "com", "net", "org", "ac", "go", "sch", "or")
+        val main = when {
+            labels.size >= 3 &&
+                labels[labels.size - 1].length == 2 &&
+                labels[labels.size - 2] in secondLevel ->
+                labels[labels.size - 3]
+            labels.size >= 2 -> labels[labels.size - 2]
+            else -> labels[0]
+        }
+        return main.replace('-', ' ').replace('_', ' ')
+            .split(' ').filter { it.isNotBlank() }
+            .joinToString(" ") { word ->
+                word.replaceFirstChar { it.uppercase() }
+            }
+            .ifBlank { Services.CUSTOM.name }
+    }
+
+    /** Ikon cache custom pertama yang punya di folder ini, atau null. */
+    private fun customIconForFolder(folder: ServiceFolder): Bitmap? {
+        if (folder.category != ServiceCategory.CUSTOM) return null
+        for (account in folder.accounts) {
+            val icon = CustomIcons.load(this, account.id)
+            if (icon != null) return icon
+        }
+        return null
+    }
+
+    private fun applyFolderTile(
+        tile: FrameLayout,
+        icon: ImageView,
+        folder: ServiceFolder,
+    ) {
+        ServiceTile.applyProfile(
+            tile, icon, folder.service, customIconForFolder(folder),
         )
     }
 
     /**
-     * Halaman Profil per section AI / Sosial / Custom (header berikon
-     * + jumlah, pola sama tab Layanan). Kategori kosong — termasuk
-     * kosong karena filter pencarian — tidak dibuat sama sekali.
-     * Urutan dalam kategori: lastOpenedAt terbaru dulu, lalu nama,
-     * lalu slot. ServiceKey tak dikenal masuk Custom supaya profil
-     * tidak pernah hilang dari tampilan.
+     * Home: folder per kategori AI / Sosial / Custom (header berikon
+     * + jumlah LAYANAN), grid 2 kolom. Urutan folder bawaan mengikuti
+     * katalog layanan (stabil, tidak lompat-lompat), custom per nama.
      */
-    private fun renderProfiles() {
-        val container = findViewById<LinearLayout>(R.id.profiles_container)
-        container.removeAllViews()
+    private fun renderHomeFolders(container: LinearLayout) {
+        val folders = foldersOf(profiles)
         val sections = listOf(
             Triple(
                 ServiceCategory.AI, getString(R.string.category_ai),
@@ -277,117 +435,184 @@ class MainActivity : Activity() {
             ),
         )
         for ((category, label, iconRes) in sections) {
-            val items = visibleProfiles
-                .filter {
-                    (Services.byKey(it.serviceKey)?.category
-                        ?: ServiceCategory.CUSTOM) == category
-                }
+            val items = folders.filter { it.category == category }
                 .sortedWith(
-                    compareByDescending<Profile> { it.lastOpenedAt }
-                        .thenBy { it.name.lowercase() }
-                        .thenBy { it.slot },
+                    compareBy<ServiceFolder> { folder ->
+                        val index = Services.ALL.indexOfFirst {
+                            it.key == folder.service?.key &&
+                                folder.category != ServiceCategory.CUSTOM
+                        }
+                        if (index >= 0) index else Int.MAX_VALUE
+                    }.thenBy { it.displayName.lowercase() }
+                        .thenBy { it.domain.lowercase() },
                 )
             if (items.isEmpty()) continue
             container.addView(categoryHeader(label, iconRes, items.size))
-            if (profileViewMode == ProfileViewMode.GRID) {
-                for (row in items.chunked(2)) {
-                    container.addView(profileGridRow(row))
-                }
-            } else {
-                for (profile in items) {
-                    container.addView(profileListCard(profile))
-                }
-            }
+            twoColumnRows(
+                container,
+                items.map { folder ->
+                    { parent: LinearLayout -> folderCard(parent, folder) }
+                },
+            )
         }
     }
 
-    private fun profileGridRow(row: List<Profile>): View {
+    /** Isi folder: grid akun 2 kolom + kartu tambah akun di akhir. */
+    private fun renderFolder(container: LinearLayout, folder: ServiceFolder) {
+        val builders = folder.accounts.map { profile ->
+            { parent: LinearLayout ->
+                profileCard(parent, profile, showService = false)
+            }
+        } + listOf<(LinearLayout) -> View>(
+            { parent -> addAccountCard(parent, folder) },
+        )
+        twoColumnRows(container, builders)
+    }
+
+    /** Hasil pencarian: grid akun 2 kolom, nama layanan terlihat. */
+    private fun renderSearchResults(container: LinearLayout) {
+        val items = sortedAccounts(visibleProfiles)
+        container.addView(
+            categoryHeader(
+                getString(R.string.search_results_title),
+                R.drawable.ic_search,
+                items.size,
+            ),
+        )
+        twoColumnRows(
+            container,
+            items.map { profile ->
+                { parent: LinearLayout ->
+                    profileCard(parent, profile, showService = true)
+                }
+            },
+        )
+    }
+
+    /** Baris grid 2 kolom, gap 12, sel kosong penyeimbang di akhir. */
+    private fun twoColumnRows(
+        container: LinearLayout,
+        builders: List<(LinearLayout) -> View>,
+    ) {
         val density = resources.displayMetrics.density
         fun dp(value: Int) = (value * density).toInt()
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { bottomMargin = dp(12) }
-        }
-        for (index in 0 until 2) {
-            if (index > 0) {
-                layout.addView(View(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(12), 1)
-                })
+        for (row in builders.chunked(2)) {
+            val layout = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { bottomMargin = dp(12) }
             }
-            val profile = row.getOrNull(index)
-            if (profile == null) {
-                layout.addView(View(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(
-                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f,
-                    )
-                })
-            } else {
-                val cell = LayoutInflater.from(this)
-                    .inflate(R.layout.item_profile_grid, layout, false)
-                bindProfileCard(
-                    cell, profile,
-                    tileId = R.id.grid_profile_tile,
-                    tileIconId = R.id.grid_profile_tile_icon,
-                    nameId = R.id.grid_profile_name,
-                    domainId = R.id.grid_profile_domain,
-                    slotId = R.id.grid_profile_slot,
-                    menuId = R.id.grid_profile_menu,
-                )
-                layout.addView(cell)
+            for (index in 0 until 2) {
+                if (index > 0) {
+                    layout.addView(View(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(dp(12), 1)
+                    })
+                }
+                val builder = row.getOrNull(index)
+                if (builder == null) {
+                    layout.addView(View(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(
+                            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f,
+                        )
+                    })
+                } else {
+                    layout.addView(builder(layout))
+                }
             }
+            container.addView(layout)
         }
-        return layout
     }
 
-    private fun profileListCard(profile: Profile): View {
-        val density = resources.displayMetrics.density
+    private fun folderCard(parent: LinearLayout, folder: ServiceFolder): View {
         val card = LayoutInflater.from(this)
-            .inflate(R.layout.item_profile, null, false)
-        card.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply { bottomMargin = (12 * density).toInt() }
-        bindProfileCard(
-            card, profile,
-            tileId = R.id.tile,
-            tileIconId = R.id.tile_icon,
-            nameId = R.id.profile_name,
-            domainId = R.id.profile_domain,
-            slotId = R.id.profile_slot,
-            menuId = R.id.profile_menu,
+            .inflate(R.layout.item_folder_grid, parent, false)
+        applyFolderTile(
+            card.findViewById(R.id.folder_tile),
+            card.findViewById(R.id.folder_tile_icon),
+            folder,
         )
+        card.findViewById<TextView>(R.id.folder_name).text = folder.displayName
+        card.findViewById<TextView>(R.id.folder_domain).text = folder.domain
+        card.findViewById<TextView>(R.id.folder_count).text =
+            "${folder.accounts.size} akun"
+        card.contentDescription =
+            "Buka folder ${folder.displayName}, ${folder.accounts.size} akun"
+        card.setOnClickListener { openFolder(folder.key) }
+        return card
+    }
+
+    /** Kartu "+ Akun baru" bergaris putus-putus di dalam folder. */
+    private fun addAccountCard(
+        parent: LinearLayout,
+        folder: ServiceFolder,
+    ): View {
+        val card = LayoutInflater.from(this)
+            .inflate(R.layout.item_add_account_grid, parent, false)
+        card.contentDescription =
+            getString(R.string.cd_add_account, folder.displayName)
+        card.setOnClickListener {
+            val service = folder.service ?: Services.CUSTOM
+            if (folder.category == ServiceCategory.CUSTOM) {
+                // Custom: domain folder terisi awal di dialog.
+                val host = folder.key.removePrefix("custom:")
+                showAddDialog(
+                    service = Services.CUSTOM,
+                    displayName = folder.displayName,
+                    initialName = folder.displayName,
+                    initialUrl = if (host.isBlank()) "https://" else "https://$host",
+                    tileIcon = customIconForFolder(folder),
+                    followFolder = true,
+                )
+            } else {
+                showAddDialog(
+                    service = service,
+                    displayName = folder.displayName,
+                    followFolder = true,
+                )
+            }
+        }
+        return card
+    }
+
+    private fun profileCard(
+        parent: LinearLayout,
+        profile: Profile,
+        showService: Boolean,
+    ): View {
+        val card = LayoutInflater.from(this)
+            .inflate(R.layout.item_profile_grid, parent, false)
+        bindProfileCard(card, profile, showService)
         return card
     }
 
     /**
-     * Isi kartu profil (grid maupun daftar): ketuk membuka profil,
-     * tekan lama dan titik tiga membuka menu Bagian 1 yang sama.
-     * Klik titik tiga tidak ikut membuka profil (tombol mengonsumsi
-     * sentuhannya sendiri).
+     * Isi kartu akun grid: ketuk membuka profil, tekan lama dan titik
+     * tiga membuka menu yang sama. Nama layanan hanya tampil di hasil
+     * pencarian (di folder sudah jelas dari header folder).
      */
     private fun bindProfileCard(
         card: View,
         profile: Profile,
-        tileId: Int,
-        tileIconId: Int,
-        nameId: Int,
-        domainId: Int,
-        slotId: Int,
-        menuId: Int,
+        showService: Boolean,
     ) {
         ServiceTile.applyProfile(
-            card.findViewById(tileId),
-            card.findViewById(tileIconId),
+            card.findViewById(R.id.grid_profile_tile),
+            card.findViewById(R.id.grid_profile_tile_icon),
             Services.byKey(profile.serviceKey),
             customIconFor(profile),
         )
-        card.findViewById<TextView>(nameId).text = profile.name
-        card.findViewById<TextView>(domainId).text = domainOf(profile.url)
-        card.findViewById<TextView>(slotId).text = "Slot ${profile.slot}"
-        card.findViewById<ImageButton>(menuId)
+        card.findViewById<TextView>(R.id.grid_profile_name).text = profile.name
+        val serviceView =
+            card.findViewById<TextView>(R.id.grid_profile_service)
+        serviceView.visibility = if (showService) View.VISIBLE else View.GONE
+        if (showService) serviceView.text = folderDisplayNameOf(profile)
+        card.findViewById<TextView>(R.id.grid_profile_domain).text =
+            domainOf(profile.url)
+        card.findViewById<TextView>(R.id.grid_profile_slot).text =
+            "Slot ${profile.slot}"
+        card.findViewById<ImageButton>(R.id.grid_profile_menu)
             .setOnClickListener { showProfileMenu(profile) }
         card.setOnClickListener { openProfile(profile) }
         card.setOnLongClickListener {
@@ -419,20 +644,43 @@ class MainActivity : Activity() {
         dialog.show()
     }
 
-    private fun showAddDialog(service: Service) {
+    /**
+     * Dialog buat profil. Dari picker/tab Layanan: bawaan layanan itu.
+     * Dari kartu "+ Akun baru" di folder ([followFolder]): langsung
+     * layanan folder itu (custom: domain folder terisi awal), dan
+     * sesudah dibuat tampilan mengikuti folder profil baru itu.
+     */
+    private fun showAddDialog(
+        service: Service,
+        displayName: String = service.name,
+        initialName: String = service.name,
+        initialUrl: String = service.url,
+        tileIcon: Bitmap? = null,
+        followFolder: Boolean = false,
+    ) {
         val view = LayoutInflater.from(this).inflate(R.layout.dialog_add_profile, null)
-        ServiceTile.apply(
-            view.findViewById(R.id.add_tile),
-            view.findViewById(R.id.add_tile_icon),
-            service,
-        )
+        if (tileIcon != null) {
+            ServiceTile.applyProfile(
+                view.findViewById(R.id.add_tile),
+                view.findViewById(R.id.add_tile_icon),
+                service,
+                tileIcon,
+            )
+        } else {
+            ServiceTile.apply(
+                view.findViewById(R.id.add_tile),
+                view.findViewById(R.id.add_tile_icon),
+                service,
+            )
+        }
         view.findViewById<TextView>(R.id.add_title).text =
-            "Profil baru — ${service.name}"
-        view.findViewById<TextView>(R.id.add_domain).text = domainOf(service.url)
+            "Profil baru — $displayName"
+        view.findViewById<TextView>(R.id.add_domain).text =
+            domainOf(initialUrl).ifBlank { displayName }
         val nameInput = view.findViewById<EditText>(R.id.profile_name_input)
         val urlInput = view.findViewById<EditText>(R.id.profile_url_input)
-        nameInput.setText(service.name)
-        urlInput.setText(service.url)
+        nameInput.setText(initialName)
+        urlInput.setText(initialUrl)
         val dialog = AlertDialog.Builder(this).setView(view).create()
         view.findViewById<View>(R.id.add_cancel)
             .setOnClickListener { dialog.dismiss() }
@@ -462,6 +710,11 @@ class MainActivity : Activity() {
                 Toast.makeText(
                     this, "Profil dibuat (slot ${profile.slot})", Toast.LENGTH_SHORT,
                 ).show()
+                if (followFolder) {
+                    // Tetap di folder layanan itu (atau ikuti domain
+                    // baru bila URL custom diubah di dialog).
+                    openFolderKey = folderKeyOf(profile)
+                }
                 refresh()
                 // Profil custom: ambil ikon dari situsnya sendiri di
                 // background; kartu diperbarui sesudah ikon siap.
@@ -622,6 +875,11 @@ class MainActivity : Activity() {
                     Toast.makeText(
                         this, "Profil disimpan.", Toast.LENGTH_SHORT,
                     ).show()
+                    if (openFolderKey != null) {
+                        // Edit dari dalam folder: ikuti akunnya bila
+                        // URL custom pindah domain/folder.
+                        openFolderKey = folderKeyOf(updated)
+                    }
                     refresh()
                     // URL custom berubah: ikon lama dibuang supaya
                     // tidak menyesatkan, lalu ikon URL baru dimuat;

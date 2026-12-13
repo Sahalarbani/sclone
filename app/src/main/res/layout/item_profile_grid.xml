@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Kartu profil mode grid 2 kolom (Bagian 2): tile brand 48/28,
+<!-- Kartu akun grid 2 kolom di folder/hasil pencarian (0.5.2): tile brand 48/28,
      nama maks 2 baris (minLines 2 supaya tinggi kartu seragam),
      domain kecil, badge Slot N, titik tiga 48dp membuka menu yang
      sama dengan tekan lama. Ketuk kartu membuka profil. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="0dp" android:layout_height="wrap_content"
+    android:layout_width="0dp" android:layout_height="match_parent"
     android:layout_weight="1" android:background="@drawable/bg_card"
     android:clickable="true" android:focusable="true"
     android:orientation="vertical" android:padding="12dp">
@@ -37,6 +37,14 @@
         android:maxLines="2" android:minLines="2"
         android:textColor="@color/ink" android:textSize="14sp"
         android:textStyle="bold" />
+    <!-- Nama layanan: hanya tampil di hasil pencarian home. -->
+    <TextView
+        android:id="@+id/grid_profile_service"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" android:ellipsize="end"
+        android:maxLines="1" android:textColor="@color/accent"
+        android:textSize="12sp" android:textStyle="bold"
+        android:visibility="gone" />
     <TextView
         android:id="@+id/grid_profile_domain" style="@style/TextCaption"
         android:layout_width="match_parent" android:layout_height="wrap_content"

@@ -14,6 +14,7 @@
         android:paddingTop="16dp" android:paddingBottom="88dp">
 
         <LinearLayout
+            android:id="@+id/home_header"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:gravity="center_vertical" android:orientation="horizontal">
             <LinearLayout
@@ -29,7 +30,49 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- Header folder layanan (0.5.2): tombol kembali berikon,
+             logo layanan, judul + jumlah akun/domain. Tampil hanya
+             saat folder terbuka; header home/pencarian disembunyikan
+             MainActivity. Back Android juga kembali ke home. -->
         <LinearLayout
+            android:id="@+id/folder_header"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp" android:gravity="center_vertical"
+            android:orientation="horizontal" android:visibility="gone">
+            <ImageButton
+                android:id="@+id/folder_back"
+                android:layout_width="48dp" android:layout_height="48dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/cd_back"
+                android:padding="14dp" android:src="@drawable/ic_arrow_back"
+                android:tint="@color/ink" />
+            <FrameLayout
+                android:id="@+id/folder_header_tile"
+                android:layout_width="48dp" android:layout_height="48dp"
+                android:layout_marginStart="4dp">
+                <ImageView
+                    android:id="@+id/folder_header_tile_icon"
+                    android:layout_width="28dp" android:layout_height="28dp"
+                    android:layout_gravity="center" />
+            </FrameLayout>
+            <LinearLayout
+                android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_marginStart="12dp" android:layout_weight="1"
+                android:orientation="vertical">
+                <TextView
+                    android:id="@+id/folder_title" style="@style/TextTitle"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:ellipsize="end" android:maxLines="1" />
+                <TextView
+                    android:id="@+id/folder_subtitle" style="@style/TextCaption"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp" android:ellipsize="end"
+                    android:maxLines="1" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/chip_row"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="12dp" android:gravity="center_vertical"
             android:orientation="horizontal">
@@ -47,35 +90,10 @@
                     android:layout_marginStart="8dp" android:textColor="@color/accent"
                     android:textSize="12sp" android:textStyle="bold" />
             </LinearLayout>
-            <View
-                android:layout_width="0dp" android:layout_height="1dp"
-                android:layout_weight="1" />
-            <!-- Toggle tampilan profil grid/daftar: dua tombol ikon
-                 48dp, yang aktif berlatar pill aksen. Pilihan
-                 persisten di SharedPreferences (MainActivity). -->
-            <LinearLayout
-                android:layout_width="wrap_content" android:layout_height="56dp"
-                android:background="@drawable/bg_card"
-                android:gravity="center_vertical" android:orientation="horizontal"
-                android:padding="4dp">
-                <ImageButton
-                    android:id="@+id/profile_view_grid"
-                    android:layout_width="48dp" android:layout_height="48dp"
-                    android:background="?android:attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="@string/cd_view_grid"
-                    android:padding="12dp" android:src="@drawable/ic_grid_view"
-                    android:tint="@color/accent" />
-                <ImageButton
-                    android:id="@+id/profile_view_list"
-                    android:layout_width="48dp" android:layout_height="48dp"
-                    android:background="?android:attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="@string/cd_view_list"
-                    android:padding="12dp" android:src="@drawable/ic_list"
-                    android:tint="@color/ink_secondary" />
-            </LinearLayout>
         </LinearLayout>
 
         <LinearLayout
+            android:id="@+id/search_row"
             android:layout_width="match_parent" android:layout_height="48dp"
             android:layout_marginTop="16dp" android:background="@drawable/bg_search"
             android:gravity="center_vertical" android:orientation="horizontal"
@@ -102,9 +120,9 @@
         <FrameLayout
             android:layout_width="match_parent" android:layout_height="0dp"
             android:layout_marginTop="4dp" android:layout_weight="1">
-            <!-- Section AI/Sosial/Custom dibangun di MainActivity
-                 (renderProfiles), pola sama dengan tab Layanan.
-                 Kategori kosong tidak dibuat sama sekali. -->
+            <!-- Home folder / isi folder / hasil pencarian dibangun
+                 di MainActivity (applyFilter). Kategori kosong tidak
+                 dibuat sama sekali. -->
             <ScrollView
                 android:id="@+id/profile_scroll"
                 android:layout_width="match_parent" android:layout_height="match_parent"
@@ -141,6 +159,7 @@
         </FrameLayout>
 
         <LinearLayout
+            android:id="@+id/add_container"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="12dp" android:orientation="vertical">
             <!-- Full-width: parent vertikal, jadi JANGAN 0dp+weight

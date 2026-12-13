@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kartu folder layanan di home (0.5.2): satu kartu per layanan/
+     domain, logo asli tile 48/28, nama maks 2 baris (minLines 2
+     supaya tinggi seragam dengan kartu akun), domain, badge
+     "N akun", chevron penanda bisa dibuka. Ketuk membuka folder. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="0dp" android:layout_height="match_parent"
+    android:layout_weight="1" android:background="@drawable/bg_card"
+    android:clickable="true" android:focusable="true"
+    android:orientation="vertical" android:padding="12dp">
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center_vertical" android:orientation="horizontal">
+        <FrameLayout
+            android:id="@+id/folder_tile"
+            android:layout_width="48dp" android:layout_height="48dp">
+            <ImageView
+                android:id="@+id/folder_tile_icon"
+                android:layout_width="28dp" android:layout_height="28dp"
+                android:layout_gravity="center" />
+        </FrameLayout>
+        <View
+            android:layout_width="0dp" android:layout_height="1dp"
+            android:layout_weight="1" />
+        <ImageView
+            android:layout_width="20dp" android:layout_height="20dp"
+            android:src="@drawable/ic_chevron_right"
+            android:tint="@color/ink_tertiary" />
+    </LinearLayout>
+    <TextView
+        android:id="@+id/folder_name"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="12dp" android:ellipsize="end"
+        android:maxLines="2" android:minLines="2"
+        android:textColor="@color/ink" android:textSize="14sp"
+        android:textStyle="bold" />
+    <TextView
+        android:id="@+id/folder_domain" style="@style/TextCaption"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" android:ellipsize="end"
+        android:maxLines="1" />
+    <LinearLayout
+        android:layout_width="wrap_content" android:layout_height="28dp"
+        android:layout_marginTop="12dp" android:background="@drawable/bg_pill"
+        android:gravity="center_vertical" android:orientation="horizontal"
+        android:paddingStart="8dp" android:paddingEnd="8dp">
+        <ImageView android:layout_width="16dp" android:layout_height="16dp"
+            android:src="@drawable/ic_person" android:tint="@color/accent" />
+        <TextView
+            android:id="@+id/folder_count"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="4dp" android:textColor="@color/accent"
+            android:textSize="12sp" android:textStyle="bold" />
+    </LinearLayout>
+</LinearLayout>

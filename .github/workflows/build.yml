@@ -142,10 +142,10 @@ jobs:
           cat > release-notes.md <<NOTES
           Sclone Gecko v$SCLONE_VERSION (versionCode $SCLONE_VERSION_CODE).
 
+          - Home folder layanan: satu kartu per layanan/domain (badge jumlah akun), ketuk membuka grid akun 2 kolom + kartu Akun baru. Pencarian nama profil/layanan langsung membuka akun.
           - In-app update dari GitHub Releases: cek otomatis maks sekali/24 jam, atau manual di tab Debug > Pembaruan. Unduhan diverifikasi (package, versionCode, signature, SHA-256) sebelum dipasang.
-          - Release ditandatangani keystore tetap Sclone. PENTING: versi debug lama (0.4.0 ke bawah) signature-nya berbeda, jadi install pertama versi ini harus uninstall dulu (data profil/login Gecko hilang), sesudah itu update berikutnya mulus tanpa uninstall.
-          - Native lib tidak diekstrak lagi (extractNativeLibs=false): ukuran terinstall turun jauh, tapi file APK unduhan lebih besar karena libxul disimpan tidak terkompres.
-          - R8 + shrinkResources aktif untuk build release.
+          - Release ditandatangani keystore tetap Sclone, signature sama dengan 0.5.1: update dari dalam aplikasi mulus tanpa uninstall, data profil/login tetap. (Versi debug lama 0.4.0 ke bawah signature-nya berbeda dan harus uninstall dulu.)
+          - Native lib diekstrak saat install (extractNativeLibs=true) dan R8/shrinkResources mati, sama seperti hotfix 0.5.1 yang terbukti jalan: stabilitas di atas ukuran.
           NOTES
           if gh release view "$SCLONE_TAG" >/dev/null 2>&1; then
             echo "Release $SCLONE_TAG sudah ada, upload ulang asset (--clobber)"

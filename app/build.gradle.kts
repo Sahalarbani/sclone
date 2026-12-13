@@ -46,14 +46,14 @@ android {
         create("gecko") {
             dimension = "engine"
             applicationIdSuffix = ".gecko"
-            // 0.5.1-gecko: hotfix crash native v0.5.0 saat membuka
-            // profil (SIGSEGV thread launcher libxul/libnss3 di HP
-            // user). Dua variabel berisiko v0.5.0 dikembalikan ke
-            // perilaku v0.4.0 yang terbukti jalan: R8/shrink mati
-            // dan native lib diekstrak lagi. In-app update + signing
-            // release tetap, jadi update dari v0.5.0 bisa menimpa.
-            versionCode = 8
-            versionName = "0.5.1"
+            // 0.5.2-gecko: home folder layanan (satu kartu per
+            // layanan/domain, isi folder grid akun 2 kolom).
+            // Batasan crash v0.5.0 tetap: R8/shrink mati dan native
+            // lib diekstrak (perilaku v0.5.1 yang terbukti jalan di
+            // HP user). In-app update + signing release tetap, jadi
+            // update dari v0.5.1 bisa menimpa tanpa uninstall.
+            versionCode = 9
+            versionName = "0.5.2"
             versionNameSuffix = "-gecko"
             // GeckoView arm64 saja supaya APK tidak meledak oleh ABI lain.
             // Konsekuensi: varian ini tidak jalan di HP 32-bit.

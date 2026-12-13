@@ -10,7 +10,8 @@
 > **0.4.0-gecko** (versionCode 6, flavor gecko): paket fitur Gecko —
 > menu profil (tekan lama / titik tiga: Buka/Edit/Duplikat/Hapus data
 > slot/Hapus profil), grid layanan berkategori AI/Sosial/Custom
-> (2 kolom bawaan + toggle daftar persisten, pencarian per section),
+> (folder layanan di home sejak 0.5.2: satu kartu per layanan/domain,
+> isi folder grid akun 2 kolom, pencarian langsung ke akun),
 > logo ori berwarna semua layanan bawaan, dan ikon situs custom dari
 > domain user sendiri. Flavor webview dibekukan di v0.3.0
 > (versionCode 4); fokus pengembangan hanya Gecko.
@@ -34,7 +35,7 @@ hanya menukar cookie di satu WebView bersama (lihat
 Rombak UI (Bagian 1-2, dirilis sebagai v0.3.0) mengganti tampilan lama
 dengan design system **light**: latar putih solid, teks gelap, aksen
 biru, tanpa glass/navy. Navigasi utama adalah **navbar floating 3 tab**
-di bawah — **Profil** (daftar profil + pencarian), **Layanan** (grid
+di bawah — **Profil** (folder layanan + pencarian), **Layanan** (grid
 layanan berkategori AI / Sosial / Custom + pencarian), dan **Debug**
 (info aplikasi/engine + log). Layar profil memakai top bar modern
 (ikon layanan, nama profil, badge slot, host, menu berikon).
@@ -249,8 +250,12 @@ ApplicationExitInfo (waktu, reason, status).
 - Rombak UI (selesai, v0.3.0 / 0.3.0-gecko): tema light, ikon brand
   asli, navbar modern, menu Debug/log; dua flavor digabung ke `main`.
 - Paket fitur Gecko (selesai, 0.4.0-gecko): menu profil, grid
-  berkategori AI/Sosial/Custom + toggle daftar, logo ori berwarna,
-  ikon situs custom dari domain user sendiri.
+  berkategori AI/Sosial/Custom, logo ori berwarna, ikon situs
+  custom dari domain user sendiri.
+- Folder layanan (0.5.2-gecko): home satu kartu per layanan/domain
+  berkategori AI/Sosial/Custom + badge jumlah akun, ketuk membuka
+  grid akun 2 kolom + kartu "+ Akun baru", pencarian nama profil/
+  layanan langsung membuka akun; toggle grid/daftar dihapus.
 - Berikutnya (rencana): backup profil terenkripsi (bukan cookie
   mentah), hapus slot yang lebih kuat, slot tambahan di atas 20,
   WebView per-profil user-agent (opsional), mode desktop per profil.
