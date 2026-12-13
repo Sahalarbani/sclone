@@ -1024,39 +1024,80 @@ class MainActivity : Activity() {
             message = "Data ${profile.name} di slot ${profile.slot} akan " +
                 "dibersihkan dan kamu akan logout dari profil ini. " +
                 "Profilnya tetap ada, tapi harus login lagi saat dibuka. " +
-                "Kalau profilnya masih terbuka, tutup dulu.",
+                "Kalau profilnya masih terbuka, sesinya akan ditutup " +
+                "otomatis.",
             positiveLabel = getString(R.string.menu_clear_slot_data),
             positiveIconRes = R.drawable.ic_delete,
             destructive = true,
         ) {
-            val cleaned = SlotData.deleteSlotData(this, profile.slot)
-            AppLog.log(
-                this, AppLog.Category.SLOT,
-                "Data slot ${profile.slot} profil ${profile.name} dihapus " +
-                    if (cleaned) {
-                        "(dibersihkan sekarang)"
-                    } else {
-                        "(ditandai menunggu, dibersihkan sebelum slot " +
-                            "dipakai lagi)"
-                    },
-            )
+            if (SlotData.isClearing(profile.slot)) {
+                Toast.makeText(
+                    this,
+                    "Data slot ${profile.slot} sedang dibersihkan, " +
+                        "tunggu sampai selesai.",
+                    Toast.LENGTH_LONG,
+                ).show()
+                return@showConfirm
+            }
             Toast.makeText(
                 this,
-                if (cleaned) {
-                    "Data slot ${profile.slot} dibersihkan. Profil tetap ada, " +
-                        "kamu sudah logout dari profil ini."
-                } else {
-                    "Data slot ${profile.slot} ditandai untuk dibersihkan " +
-                        "sebelum profil dibuka lagi. Profil tetap ada dan " +
-                        "kamu akan logout dari profil ini."
-                },
+                "Membersihkan data slot ${profile.slot}… profil ini " +
+                    "tidak bisa dibuka sampai selesai.",
                 Toast.LENGTH_LONG,
             ).show()
+            // Hasil ditunggu (audit T2): toast sukses hanya sesudah
+            // pembersihan terverifikasi, kegagalan tampil jelas.
+            SlotData.deleteSlotData(this, profile.slot) { outcome ->
+                AppLog.log(
+                    this, AppLog.Category.SLOT,
+                    "Hapus data slot ${profile.slot} profil " +
+                        "${profile.name}: $outcome",
+                )
+                Toast.makeText(
+                    this,
+                    when (outcome) {
+                        SlotData.ClearOutcome.CLEARED ->
+                            "Data slot ${profile.slot} dibersihkan. " +
+                                "Profil tetap ada, kamu sudah logout " +
+                                "dari profil ini."
+                        SlotData.ClearOutcome.PENDING ->
+                            "Data slot ${profile.slot} ditandai untuk " +
+                                "dibersihkan sebelum profil dibuka lagi. " +
+                                "Profil tetap ada dan kamu akan logout " +
+                                "dari profil ini."
+                        SlotData.ClearOutcome.FAILED ->
+                            "GAGAL membersihkan data slot " +
+                                "${profile.slot}. Data lama mungkin " +
+                                "masih ada; coba hapus lagi. Rincian " +
+                                "di tab Debug."
+                    },
+                    Toast.LENGTH_LONG,
+                ).show()
+                refresh()
+            }
             refresh()
         }
     }
 
     private fun openProfile(profile: Profile, fromMenu: Boolean = false) {
+        // Slot yang sedang dibersihkan tidak boleh dibuka/dipakai
+        // ulang sampai pembersihan terverifikasi selesai (audit T2).
+        // Slot pending yang belum berjalan tetap boleh dibuka:
+        // WebViewActivity menunggu pembersihannya sebelum sesi dibuat.
+        if (SlotData.isClearing(profile.slot)) {
+            AppLog.log(
+                this, AppLog.Category.SLOT,
+                "Buka profil ${profile.name} slot ${profile.slot} " +
+                    "ditolak: data slot sedang dibersihkan",
+            )
+            Toast.makeText(
+                this,
+                "Data slot ${profile.slot} sedang dibersihkan, " +
+                    "tunggu sampai selesai lalu buka lagi.",
+                Toast.LENGTH_LONG,
+            ).show()
+            return
+        }
         if (fromMenu) {
             AppLog.log(
                 this, AppLog.Category.PROFIL,
@@ -1108,8 +1149,8 @@ class MainActivity : Activity() {
             iconRes = R.drawable.ic_delete,
             title = "Hapus profil?",
             message = "${profile.name} (slot ${profile.slot}) akan dihapus " +
-                "beserta datanya sebisanya. Kalau profilnya masih terbuka, " +
-                "tutup dulu.",
+                "beserta datanya. Kalau profilnya masih terbuka, sesinya " +
+                "akan ditutup otomatis.",
             positiveLabel = getString(R.string.delete),
             positiveIconRes = R.drawable.ic_delete,
             destructive = true,
@@ -1120,24 +1161,44 @@ class MainActivity : Activity() {
                     .show()
                 return@showConfirm
             }
-            val cleaned = SlotData.deleteSlotData(this, slot)
             CustomIcons.delete(this, profile.id)
             AppLog.log(
                 this, AppLog.Category.PROFIL,
-                "Profil dihapus: ${profile.name} slot $slot " +
-                    if (cleaned) "(data slot dibersihkan)"
-                    else "(data slot mungkin belum bersih)",
+                "Profil dihapus: ${profile.name} slot $slot, " +
+                    "pembersihan data slot dimulai",
             )
             Toast.makeText(
                 this,
-                if (cleaned) {
-                    "Profil dihapus, data slot $slot dibersihkan."
-                } else {
-                    "Profil dihapus, tapi data slot $slot mungkin belum bersih " +
-                        "(prosesnya masih hidup). Slot tetap bisa dipakai ulang."
-                },
+                "Profil dihapus, membersihkan data slot $slot…",
                 Toast.LENGTH_LONG,
             ).show()
+            // Slot bebas ini tidak dialokasikan ke profil baru selama
+            // pembersihan berjalan (ProfileStore.add melewatinya) dan
+            // hasil akhir dilaporkan apa adanya, bukan sukses palsu.
+            SlotData.deleteSlotData(this, slot) { outcome ->
+                AppLog.log(
+                    this, AppLog.Category.PROFIL,
+                    "Hapus profil ${profile.name} slot $slot: " +
+                        "data slot $outcome",
+                )
+                Toast.makeText(
+                    this,
+                    when (outcome) {
+                        SlotData.ClearOutcome.CLEARED ->
+                            "Data slot $slot dibersihkan."
+                        SlotData.ClearOutcome.PENDING ->
+                            "Data slot $slot ditandai untuk " +
+                                "dibersihkan sebelum slot dipakai lagi."
+                        SlotData.ClearOutcome.FAILED ->
+                            "GAGAL membersihkan data slot $slot. " +
+                                "Slot ditandai belum bersih dan akan " +
+                                "dibersihkan sebelum dipakai lagi. " +
+                                "Rincian di tab Debug."
+                    },
+                    Toast.LENGTH_LONG,
+                ).show()
+                refresh()
+            }
             refresh()
         }
     }

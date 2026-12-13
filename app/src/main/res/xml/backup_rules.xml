@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Aturan full backup untuk Android < 12 (audit v0.5.3 T1):
+     semua domain dikecualikan, sama seperti data_extraction_rules.
+     allowBackup=false di manifest adalah pagar utamanya. -->
+<full-backup-content>
+    <exclude domain="root" path="." />
+    <exclude domain="file" path="." />
+    <exclude domain="database" path="." />
+    <exclude domain="sharedpref" path="." />
+    <exclude domain="external" path="." />
+</full-backup-content>

@@ -25,7 +25,27 @@ import java.io.File
  */
 object SlotData {
 
-    fun deleteSlotData(context: Context, slot: Int): Boolean {
+    /** Kontrak sama dengan flavor gecko (kode bersama MainActivity). */
+    enum class ClearOutcome { CLEARED, PENDING, FAILED }
+
+    /** Flavor webview dibekukan: tidak ada pembersihan async. */
+    fun isClearing(slot: Int): Boolean = false
+
+    fun deleteSlotData(
+        context: Context,
+        slot: Int,
+        onDone: (ClearOutcome) -> Unit,
+    ) {
+        onDone(
+            if (deleteSlotDataBlocking(context, slot)) {
+                ClearOutcome.CLEARED
+            } else {
+                ClearOutcome.FAILED
+            },
+        )
+    }
+
+    private fun deleteSlotDataBlocking(context: Context, slot: Int): Boolean {
         // Best-effort: matikan proses slot kalau sedang di background.
         try {
             val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager

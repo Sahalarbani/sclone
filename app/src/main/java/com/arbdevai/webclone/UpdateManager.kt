@@ -41,6 +41,14 @@ object UpdateManager {
     private const val KEY_PENDING_FILE = "pending_file"
     private const val KEY_PENDING_VERSION = "pending_version"
     const val AUTO_CHECK_INTERVAL_MS = 24L * 60 * 60 * 1000
+
+    /**
+     * Batas ukuran unduhan pembaruan (audit S15): jauh di atas APK
+     * saat ini (~85 MB) supaya engine yang lebih besar nanti tetap
+     * muat, tapi terbatas supaya respons jahat/rusak tidak memenuhi
+     * penyimpanan. Melewati batas = unduhan dibatalkan + file dibuang.
+     */
+    const val MAX_DOWNLOAD_BYTES = 300L * 1024 * 1024
     const val GECKO_PACKAGE = "com.arbdevai.webclone.gecko"
 
     data class ReleaseInfo(
@@ -75,6 +83,9 @@ object UpdateManager {
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    /** Unduhan melewati [MAX_DOWNLOAD_BYTES]; pesan user khusus. */
+    private class DownloadTooLargeException : IOException()
 
     fun isGeckoFlavor(context: Context): Boolean =
         context.packageName == GECKO_PACKAGE
@@ -129,8 +140,15 @@ object UpdateManager {
                     "Tidak bisa terhubung. Periksa internet lalu coba lagi.",
                 )
             }
-            prefs(appContext).edit()
-                .putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply()
+            // Hanya cek yang BERHASIL (terbaru / ada pembaruan) yang
+            // dicatat sebagai terakhir dicek. Cek gagal (jaringan,
+            // rate limit GitHub, data rusak) TIDAK mengunci cek
+            // otomatis berikutnya selama 24 jam (audit S15).
+            if (result !is CheckResult.Error) {
+                prefs(appContext).edit()
+                    .putLong(KEY_LAST_CHECK, System.currentTimeMillis())
+                    .apply()
+            }
             mainHandler.post { callback(result) }
         }.start()
     }
@@ -281,6 +299,23 @@ object UpdateManager {
     ) {
             var partFile: File? = null
             try {
+                if (info.sizeBytes > MAX_DOWNLOAD_BYTES) {
+                    AppLog.log(
+                        appContext, AppLog.Category.UPDATE,
+                        "Unduhan pembaruan ${info.version} ditolak: " +
+                            "ukuran asset ${formatSize(info.sizeBytes)} " +
+                            "melewati batas " +
+                            formatSize(MAX_DOWNLOAD_BYTES),
+                    )
+                    mainHandler.post {
+                        onError(
+                            "Ukuran pembaruan tidak wajar " +
+                                "(${formatSize(info.sizeBytes)}), " +
+                                "unduhan dibatalkan demi keamanan.",
+                        )
+                    }
+                    return
+                }
                 val dir = updatesDir(appContext)
                 // Hapus unduhan lama sebelum mulai (termasuk .part
                 // sisa unduhan terputus); pending lama ikut dibuang
@@ -306,6 +341,9 @@ object UpdateManager {
                     } else {
                         connection.contentLengthLong
                     }
+                    if (total > MAX_DOWNLOAD_BYTES) {
+                        throw DownloadTooLargeException()
+                    }
                     var downloaded = 0L
                     var lastReportMs = 0L
                     connection.inputStream.use { input ->
@@ -315,8 +353,11 @@ object UpdateManager {
                                 if (handle.cancelled) break
                                 val read = input.read(buffer)
                                 if (read < 0) break
-                                output.write(buffer, 0, read)
                                 downloaded += read
+                                if (downloaded > MAX_DOWNLOAD_BYTES) {
+                                    throw DownloadTooLargeException()
+                                }
+                                output.write(buffer, 0, read)
                                 val now = System.currentTimeMillis()
                                 if (now - lastReportMs >= 200) {
                                     lastReportMs = now
@@ -372,7 +413,21 @@ object UpdateManager {
                 mainHandler.post { onDone(finalFile) }
             } catch (e: Exception) {
                 partFile?.delete()
-                if (handle.cancelled) {
+                if (e is DownloadTooLargeException) {
+                    AppLog.log(
+                        appContext, AppLog.Category.UPDATE,
+                        "Unduhan pembaruan ${info.version} dibatalkan: " +
+                            "melewati batas ukuran " +
+                            formatSize(MAX_DOWNLOAD_BYTES),
+                    )
+                    mainHandler.post {
+                        onError(
+                            "Unduhan pembaruan melewati batas ukuran " +
+                                "wajar (${formatSize(MAX_DOWNLOAD_BYTES)}), " +
+                                "dibatalkan demi keamanan.",
+                        )
+                    }
+                } else if (handle.cancelled) {
                     AppLog.log(
                         appContext, AppLog.Category.UPDATE,
                         "Unduhan pembaruan ${info.version} dibatalkan",

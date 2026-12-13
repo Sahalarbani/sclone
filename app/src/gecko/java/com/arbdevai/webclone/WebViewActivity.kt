@@ -15,6 +15,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.text.InputType
 import android.util.Log
 import android.view.Gravity
 import android.view.View
@@ -68,6 +69,15 @@ open class WebViewActivity : Activity() {
     private var session: GeckoSession? = null
     private var popupSession: GeckoSession? = null
     private var popupDialog: AlertDialog? = null
+    private var popupTitleView: TextView? = null
+    private var popupUrl: String? = null
+
+    // Gerbang pembersihan slot (audit T2): sesi tidak dibuat sebelum
+    // data lama slot terverifikasi bersih.
+    private var awaitingClear: Boolean = false
+    private var clearFailed: Boolean = false
+    private var restoredState: GeckoSession.SessionState? = null
+    private var unregisterLiveSession: (() -> Unit)? = null
 
     private var profileName: String = "Profil"
     private var homeUrl: String = "about:blank"
@@ -86,6 +96,8 @@ open class WebViewActivity : Activity() {
     private var pendingMediaVideo: Array<GeckoSession.PermissionDelegate.MediaSource>? = null
     private var pendingMediaAudio: Array<GeckoSession.PermissionDelegate.MediaSource>? = null
     private var pendingContentPermResult: GeckoResult<Int>? = null
+    // Origin peminta izin yang menunggu izin Android (audit S2).
+    private var pendingOriginLabel: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -142,6 +154,14 @@ open class WebViewActivity : Activity() {
             goBackOrFinish()
         }
         findViewById<ImageButton>(R.id.web_refresh).setOnClickListener {
+            if (awaitingClear) {
+                Toast.makeText(
+                    this,
+                    "Data slot sedang dibersihkan, tunggu sampai selesai.",
+                    Toast.LENGTH_SHORT,
+                ).show()
+                return@setOnClickListener
+            }
             errorContainer.visibility = View.GONE
             session?.reload()
         }
@@ -149,22 +169,100 @@ open class WebViewActivity : Activity() {
             showWebMenu()
         }
         findViewById<View>(R.id.retry_button).setOnClickListener {
+            if (awaitingClear) return@setOnClickListener
+            if (clearFailed) {
+                // Coba lagi pembersihan slot; sesi tetap belum dibuat.
+                startClearGate()
+                return@setOnClickListener
+            }
             errorContainer.visibility = View.GONE
             session?.loadUri(currentUrl ?: homeUrl)
         }
 
-        // Hapus sisa data slot lama sebelum sesi dibuka (lihat SlotData).
-        SlotData.clearIfPending(this, slot)
+        restoredState = savedInstanceState
+            ?.getParcelable<GeckoSession.SessionState>(STATE_SESSION)
+        // Daftarkan penutup sesi hidup: pembersihan slot dari layar
+        // daftar menutup sesi + activity ini dulu supaya cookie tidak
+        // ditulis ulang sesudah dibersihkan (audit T2).
+        unregisterLiveSession = SlotData.registerLiveSession(slot) {
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) {
+                    AppLog.log(
+                        this, AppLog.Category.SLOT,
+                        "Sesi slot $slot ditutup untuk pembersihan data",
+                    )
+                    dismissPopup()
+                    try {
+                        geckoView.releaseSession()
+                    } catch (_: Exception) {
+                    }
+                    session?.close()
+                    session = null
+                    finish()
+                }
+            }
+        }
+        if (SlotData.isPending(this, slot) || SlotData.isClearing(slot)) {
+            // Data lama belum terbukti bersih: JANGAN buat sesi dulu.
+            startClearGate()
+        } else {
+            openSession()
+        }
+    }
 
+    /**
+     * Tunggu pembersihan data lama slot ini; sesi hanya dibuka
+     * sesudah CLEARED. Gagal -> overlay error + tombol coba lagi,
+     * profil tidak dibuka dengan data lama.
+     */
+    private fun startClearGate() {
+        awaitingClear = true
+        clearFailed = false
+        progressBar.visibility = View.VISIBLE
+        progressBar.progress = 0
+        errorText.text = "Membersihkan data lama slot $slot…\n" +
+            "Profil dibuka sesudah data lama benar-benar bersih."
+        errorContainer.visibility = View.VISIBLE
+        hostView.text = "Membersihkan data slot…"
+        SlotData.clearPendingAsync(this, slot) { outcome ->
+            if (isFinishing || isDestroyed) return@clearPendingAsync
+            when (outcome) {
+                SlotData.ClearOutcome.CLEARED -> {
+                    awaitingClear = false
+                    progressBar.visibility = View.GONE
+                    errorContainer.visibility = View.GONE
+                    hostView.text = AppLog.hostOnly(homeUrl)
+                    openSession()
+                }
+                else -> {
+                    awaitingClear = false
+                    clearFailed = true
+                    progressBar.visibility = View.GONE
+                    errorText.text = "Gagal membersihkan data lama " +
+                        "slot $slot. Profil tidak dibuka supaya data " +
+                        "lama tidak tercampur. Ketuk Coba lagi, atau " +
+                        "kembali dan hapus data slot dari menu profil."
+                    errorContainer.visibility = View.VISIBLE
+                    AppLog.log(
+                        this, AppLog.Category.ERROR,
+                        "Profil $profileName slot $slot tidak dibuka: " +
+                            "pembersihan data lama $outcome",
+                    )
+                }
+            }
+        }
+    }
+
+    private fun openSession() {
+        if (session != null || isFinishing || isDestroyed) return
         val runtime = GeckoRuntimeHolder.getOrCreate(this)
         val geckoSession = GeckoSession(sessionSettings())
         attachDelegates(geckoSession, isPopup = false)
         geckoSession.open(runtime)
         session = geckoSession
         geckoView.setSession(geckoSession)
-
-        val restored = savedInstanceState
-            ?.getParcelable<GeckoSession.SessionState>(STATE_SESSION)
+        val restored = restoredState
+        restoredState = null
         if (restored != null) {
             geckoSession.restoreState(restored)
         } else {
@@ -193,6 +291,8 @@ open class WebViewActivity : Activity() {
                     SlotData.contextIdFor(slot),
             )
         }
+        unregisterLiveSession?.invoke()
+        unregisterLiveSession = null
         dismissPopup()
         pendingFileResult?.complete(pendingFilePrompt?.dismiss())
         pendingFileResult = null
@@ -300,6 +400,13 @@ open class WebViewActivity : Activity() {
                 perms: MutableList<GeckoSession.PermissionDelegate.ContentPermission>,
                 hasUserGesture: Boolean
             ) {
+                if (isPopup && url != null) {
+                    popupUrl = url
+                    runOnUiThread {
+                        popupTitleView?.text =
+                            "Popup — ${originLabel(url)}"
+                    }
+                }
                 if (!isPopup && url != null) {
                     currentUrl = url
                     val hostPath = AppLog.hostPath(url)
@@ -429,8 +536,8 @@ open class WebViewActivity : Activity() {
             }
         }
 
-        target.permissionDelegate = permissionDelegate()
-        target.promptDelegate = promptDelegate()
+        target.permissionDelegate = permissionDelegate(isPopup)
+        target.promptDelegate = promptDelegate(isPopup)
     }
 
     private fun showCrashError() {
@@ -510,6 +617,42 @@ open class WebViewActivity : Activity() {
     }
 
     // ---------------------------------------------------------------
+    // Origin peminta (audit S2): popup, izin, dan prompt WAJIB
+    // menunjukkan host/origin sebenarnya, bukan hanya nama profil
+    // atau "situs ini". Password auth tidak pernah dicatat log.
+    // ---------------------------------------------------------------
+
+    /** "https://host[:port]" dari URL, atau penanda tak dikenal. */
+    private fun originLabel(url: String?): String {
+        if (url.isNullOrBlank()) return "host tidak dikenal"
+        return try {
+            val uri = Uri.parse(url)
+            val host = uri.host
+            if (host.isNullOrBlank()) {
+                "host tidak dikenal"
+            } else {
+                val scheme = uri.scheme?.lowercase() ?: "https"
+                val port = if (uri.port > 0) ":${uri.port}" else ""
+                "$scheme://$host$port"
+            }
+        } catch (_: Exception) {
+            "host tidak dikenal"
+        }
+    }
+
+    /** Origin halaman sesi ini (utama/popup) sebagai fallback prompt
+     *  yang API-nya tidak membawa URI peminta. */
+    private fun pageOriginLabel(isPopup: Boolean): String =
+        originLabel(if (isPopup) popupUrl ?: currentUrl else currentUrl)
+
+    private fun withOrigin(origin: String, message: String?): String =
+        if (message.isNullOrBlank()) {
+            "Dari: $origin"
+        } else {
+            "Dari: $origin\n\n$message"
+        }
+
+    // ---------------------------------------------------------------
     // Popup OAuth: sesi kedua, contextId sama, dialog layar penuh
     // ---------------------------------------------------------------
 
@@ -533,7 +676,10 @@ open class WebViewActivity : Activity() {
             setBackgroundColor(getColor(R.color.surface))
             setPadding(dp(16), dp(4), dp(4), dp(4))
             addView(TextView(this@WebViewActivity).apply {
-                text = "Popup — $profileName"
+                // Header popup menunjukkan origin halaman popup
+                // (diperbarui tiap navigasi), bukan hanya nama profil.
+                text = "Popup — memuat…"
+                popupTitleView = this
                 textSize = 16f
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
                 setTextColor(getColor(R.color.ink))
@@ -564,6 +710,8 @@ open class WebViewActivity : Activity() {
         dialog.setOnDismissListener {
             if (popupSession === popup) {
                 popupSession = null
+                popupUrl = null
+                popupTitleView = null
                 try {
                     popupView.releaseSession()
                 } catch (e: Exception) {
@@ -580,6 +728,8 @@ open class WebViewActivity : Activity() {
     private fun dismissPopup() {
         val dialog = popupDialog
         popupDialog = null
+        popupUrl = null
+        popupTitleView = null
         if (dialog != null) {
             // popupSession ditutup oleh OnDismissListener dialog.
             dialog.dismiss()
@@ -593,7 +743,9 @@ open class WebViewActivity : Activity() {
     // Izin: kamera / mic / lokasi
     // ---------------------------------------------------------------
 
-    private fun permissionDelegate(): GeckoSession.PermissionDelegate =
+    private fun permissionDelegate(
+        isPopup: Boolean,
+    ): GeckoSession.PermissionDelegate =
         object : GeckoSession.PermissionDelegate {
 
             override fun onAndroidPermissionsRequest(
@@ -610,7 +762,8 @@ open class WebViewActivity : Activity() {
                 }
                 AppLog.log(
                     this@WebViewActivity, AppLog.Category.IZIN,
-                    "Izin Android diminta slot $slot: " +
+                    "Izin Android diminta slot $slot oleh " +
+                        pageOriginLabel(isPopup) + ": " +
                         wanted.joinToString(", ") {
                             it.substringAfterLast('.')
                         },
@@ -624,20 +777,34 @@ open class WebViewActivity : Activity() {
                 perm: GeckoSession.PermissionDelegate.ContentPermission
             ): GeckoResult<Int> {
                 val result = GeckoResult<Int>()
+                // Origin peminta dari API Gecko (perm.uri), bukan
+                // tebakan URL halaman: iframe/popup bisa beda host.
+                val origin = originLabel(perm.uri)
+                val thirdParty = perm.thirdPartyOrigin
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { originLabel(it) }
+                val originText = if (thirdParty != null &&
+                    thirdParty != origin
+                ) {
+                    "$origin (lewat $thirdParty)"
+                } else {
+                    origin
+                }
                 when (perm.permission) {
                     GeckoSession.PermissionDelegate.PERMISSION_GEOLOCATION -> {
                         AppLog.log(
                             this@WebViewActivity, AppLog.Category.IZIN,
-                            "Izin lokasi diminta slot $slot oleh " +
-                                AppLog.hostOnly(currentUrl),
+                            "Izin lokasi diminta slot $slot oleh $origin",
                         )
                         if (hasLocationPermission()) {
                             askContentPermission(
-                                "Izinkan situs ini memakai lokasi?",
+                                "Izinkan $originText memakai lokasi?",
+                                origin,
                                 result
                             )
                         } else {
                             pendingContentPermResult = result
+                            pendingOriginLabel = originText
                             requestPermissions(
                                 arrayOf(
                                     Manifest.permission.ACCESS_FINE_LOCATION,
@@ -655,7 +822,8 @@ open class WebViewActivity : Activity() {
                             GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
                         )
                     else -> askContentPermission(
-                        "Izinkan permintaan izin dari situs ini?",
+                        "Izinkan permintaan izin dari $originText?",
+                        origin,
                         result
                     )
                 }
@@ -697,10 +865,11 @@ open class WebViewActivity : Activity() {
                     pendingMediaCallback = callback
                     pendingMediaVideo = video
                     pendingMediaAudio = audio
+                    pendingOriginLabel = originLabel(uri)
                     requestPermissions(needed.toTypedArray(), REQ_MEDIA)
                     return
                 }
-                askMediaPermission(video, audio, callback)
+                askMediaPermission(video, audio, originLabel(uri), callback)
             }
         }
 
@@ -710,7 +879,11 @@ open class WebViewActivity : Activity() {
             checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
 
-    private fun askContentPermission(message: String, result: GeckoResult<Int>) {
+    private fun askContentPermission(
+        message: String,
+        origin: String,
+        result: GeckoResult<Int>,
+    ) {
         val isLocation = message.contains("lokasi")
         IconDialogs.showConfirm(
             context = this,
@@ -724,7 +897,7 @@ open class WebViewActivity : Activity() {
                 AppLog.log(
                     this, AppLog.Category.IZIN,
                     "Izin ${if (isLocation) "lokasi" else "situs"} ditolak " +
-                        "slot $slot untuk ${AppLog.hostOnly(currentUrl)}",
+                        "slot $slot untuk $origin",
                 )
                 result.complete(
                     GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
@@ -734,7 +907,7 @@ open class WebViewActivity : Activity() {
             AppLog.log(
                 this, AppLog.Category.IZIN,
                 "Izin ${if (isLocation) "lokasi" else "situs"} diberikan " +
-                    "slot $slot ke ${AppLog.hostOnly(currentUrl)}",
+                    "slot $slot ke $origin",
             )
             result.complete(
                 GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
@@ -745,6 +918,7 @@ open class WebViewActivity : Activity() {
     private fun askMediaPermission(
         video: Array<GeckoSession.PermissionDelegate.MediaSource>?,
         audio: Array<GeckoSession.PermissionDelegate.MediaSource>?,
+        origin: String,
         callback: GeckoSession.PermissionDelegate.MediaCallback
     ) {
         val what = when {
@@ -757,22 +931,20 @@ open class WebViewActivity : Activity() {
             iconRes = if (!video.isNullOrEmpty()) R.drawable.ic_videocam
             else R.drawable.ic_mic,
             title = "Izin situs",
-            message = "Izinkan situs ini memakai $what?",
+            message = "Izinkan $origin memakai $what?",
             positiveLabel = getString(R.string.allow),
             positiveIconRes = R.drawable.ic_check,
             onCancel = {
                 AppLog.log(
                     this, AppLog.Category.IZIN,
-                    "Izin $what ditolak slot $slot untuk " +
-                        AppLog.hostOnly(currentUrl),
+                    "Izin $what ditolak slot $slot untuk $origin",
                 )
                 callback.reject()
             },
         ) {
             AppLog.log(
                 this, AppLog.Category.IZIN,
-                "Izin $what diberikan slot $slot ke " +
-                    AppLog.hostOnly(currentUrl),
+                "Izin $what diberikan slot $slot ke $origin",
             )
             callback.grant(video?.firstOrNull(), audio?.firstOrNull())
         }
@@ -804,12 +976,14 @@ open class WebViewActivity : Activity() {
                 val callback = pendingMediaCallback
                 val video = pendingMediaVideo
                 val audio = pendingMediaAudio
+                val origin = pendingOriginLabel ?: pageOriginLabel(false)
                 pendingMediaCallback = null
                 pendingMediaVideo = null
                 pendingMediaAudio = null
+                pendingOriginLabel = null
                 if (callback != null) {
                     if (allGranted) {
-                        askMediaPermission(video, audio, callback)
+                        askMediaPermission(video, audio, origin, callback)
                     } else {
                         AppLog.log(
                             this, AppLog.Category.IZIN,
@@ -822,11 +996,14 @@ open class WebViewActivity : Activity() {
             }
             REQ_LOCATION -> {
                 val result = pendingContentPermResult
+                val origin = pendingOriginLabel ?: pageOriginLabel(false)
                 pendingContentPermResult = null
+                pendingOriginLabel = null
                 if (result != null) {
                     if (hasLocationPermission()) {
                         askContentPermission(
-                            "Izinkan situs ini memakai lokasi?",
+                            "Izinkan $origin memakai lokasi?",
+                            origin,
                             result
                         )
                     } else {
@@ -845,10 +1022,15 @@ open class WebViewActivity : Activity() {
     }
 
     // ---------------------------------------------------------------
-    // Prompt: file, alert, confirm, teks, auth, pilihan, share
+    // Prompt: file, alert, confirm, teks, auth, pilihan, share.
+    // Semua dialog prompt menampilkan origin peminta (audit S2):
+    // auth dari authOptions.uri, popup dari targetUri, sisanya
+    // origin halaman sesi (API prompt itu tidak membawa URI).
     // ---------------------------------------------------------------
 
-    private fun promptDelegate(): GeckoSession.PromptDelegate =
+    private fun promptDelegate(
+        isPopup: Boolean,
+    ): GeckoSession.PromptDelegate =
         object : GeckoSession.PromptDelegate {
 
             override fun onAlertPrompt(
@@ -856,9 +1038,10 @@ open class WebViewActivity : Activity() {
                 prompt: GeckoSession.PromptDelegate.AlertPrompt
             ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse> {
                 val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
+                val origin = pageOriginLabel(isPopup)
                 AlertDialog.Builder(this@WebViewActivity)
-                    .setTitle(prompt.title)
-                    .setMessage(prompt.message)
+                    .setTitle(prompt.title ?: origin)
+                    .setMessage(withOrigin(origin, prompt.message))
                     .setPositiveButton("OK") { _, _ -> result.complete(prompt.dismiss()) }
                     .setOnCancelListener { result.complete(prompt.dismiss()) }
                     .show()
@@ -870,9 +1053,10 @@ open class WebViewActivity : Activity() {
                 prompt: GeckoSession.PromptDelegate.ButtonPrompt
             ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse> {
                 val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
+                val origin = pageOriginLabel(isPopup)
                 AlertDialog.Builder(this@WebViewActivity)
-                    .setTitle(prompt.title)
-                    .setMessage(prompt.message)
+                    .setTitle(prompt.title ?: origin)
+                    .setMessage(withOrigin(origin, prompt.message))
                     .setPositiveButton("OK") { _, _ ->
                         result.complete(
                             prompt.confirm(
@@ -899,9 +1083,10 @@ open class WebViewActivity : Activity() {
                 val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
                 val input = EditText(this@WebViewActivity)
                 input.setText(prompt.defaultValue ?: "")
+                val origin = pageOriginLabel(isPopup)
                 AlertDialog.Builder(this@WebViewActivity)
-                    .setTitle(prompt.title)
-                    .setMessage(prompt.message)
+                    .setTitle(prompt.title ?: origin)
+                    .setMessage(withOrigin(origin, prompt.message))
                     .setView(input)
                     .setPositiveButton("OK") { _, _ ->
                         result.complete(prompt.confirm(input.text.toString()))
@@ -919,18 +1104,33 @@ open class WebViewActivity : Activity() {
                 prompt: GeckoSession.PromptDelegate.AuthPrompt
             ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse> {
                 val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
+                // Origin auth dari API Gecko; fallback origin halaman.
+                // Kredensial TIDAK pernah dicatat log (hanya origin).
+                val origin = prompt.authOptions.uri
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { originLabel(it) }
+                    ?: pageOriginLabel(isPopup)
+                AppLog.log(
+                    this@WebViewActivity, AppLog.Category.IZIN,
+                    "Prompt masuk (HTTP auth) slot $slot dari $origin",
+                )
                 val container = LinearLayout(this@WebViewActivity)
                 container.orientation = LinearLayout.VERTICAL
                 val userInput = EditText(this@WebViewActivity)
                 userInput.hint = "Nama pengguna"
+                userInput.inputType = InputType.TYPE_CLASS_TEXT or
+                    InputType.TYPE_TEXT_VARIATION_NORMAL
                 userInput.setText(prompt.authOptions.username ?: "")
                 val passInput = EditText(this@WebViewActivity)
                 passInput.hint = "Kata sandi"
+                // Password WAJIB dimasking (audit S2).
+                passInput.inputType = InputType.TYPE_CLASS_TEXT or
+                    InputType.TYPE_TEXT_VARIATION_PASSWORD
                 container.addView(userInput)
                 container.addView(passInput)
                 AlertDialog.Builder(this@WebViewActivity)
                     .setTitle(prompt.title ?: "Masuk")
-                    .setMessage(prompt.message)
+                    .setMessage(withOrigin(origin, prompt.message))
                     .setView(container)
                     .setPositiveButton("Masuk") { _, _ ->
                         result.complete(
@@ -957,10 +1157,13 @@ open class WebViewActivity : Activity() {
                 val labels = choices.map { it.label }.toTypedArray()
                 val multiple = prompt.type ==
                     GeckoSession.PromptDelegate.ChoicePrompt.Type.MULTIPLE
+                val origin = pageOriginLabel(isPopup)
+                val title = listOfNotNull(prompt.title, origin)
+                    .joinToString("\n")
                 if (multiple) {
                     val checked = choices.map { it.selected }.toBooleanArray()
                     AlertDialog.Builder(this@WebViewActivity)
-                        .setTitle(prompt.title)
+                        .setTitle(title)
                         .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
                             checked[which] = isChecked
                         }
@@ -976,7 +1179,7 @@ open class WebViewActivity : Activity() {
                         .show()
                 } else {
                     AlertDialog.Builder(this@WebViewActivity)
-                        .setTitle(prompt.title)
+                        .setTitle(title)
                         .setItems(labels) { _, which ->
                             result.complete(prompt.confirm(choices[which].id))
                         }
@@ -1013,7 +1216,11 @@ open class WebViewActivity : Activity() {
                 }
                 try {
                     startActivityForResult(
-                        Intent.createChooser(intent, "Pilih berkas"),
+                        Intent.createChooser(
+                            intent,
+                            "Pilih berkas untuk " +
+                                pageOriginLabel(isPopup),
+                        ),
                         REQ_FILE
                     )
                 } catch (e: Exception) {
@@ -1027,8 +1234,21 @@ open class WebViewActivity : Activity() {
             override fun onPopupPrompt(
                 session: GeckoSession,
                 prompt: GeckoSession.PromptDelegate.PopupPrompt
-            ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse> =
-                GeckoResult.fromValue(prompt.confirm(AllowOrDeny.ALLOW))
+            ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse> {
+                // Popup diizinkan (alur OAuth/login), tetapi origin
+                // peminta + host tujuan dicatat dan header jendela
+                // popup menampilkan origin halamannya (audit S2),
+                // jadi user selalu tahu popup ini milik host apa.
+                AppLog.log(
+                    this@WebViewActivity, AppLog.Category.NAV,
+                    "Popup slot $slot dari " +
+                        pageOriginLabel(isPopup) + " ke " +
+                        originLabel(prompt.targetUri),
+                )
+                return GeckoResult.fromValue(
+                    prompt.confirm(AllowOrDeny.ALLOW)
+                )
+            }
 
             override fun onSharePrompt(
                 session: GeckoSession,
@@ -1043,7 +1263,12 @@ open class WebViewActivity : Activity() {
                     prompt.title?.let { putExtra(Intent.EXTRA_SUBJECT, it) }
                 }
                 try {
-                    startActivity(Intent.createChooser(send, "Bagikan"))
+                    startActivity(
+                        Intent.createChooser(
+                            send,
+                            "Bagikan dari " + pageOriginLabel(isPopup),
+                        )
+                    )
                     result.complete(
                         prompt.confirm(
                             GeckoSession.PromptDelegate.SharePrompt.Result.SUCCESS

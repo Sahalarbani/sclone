@@ -77,7 +77,11 @@ class ProfileStore(context: Context) {
     fun add(serviceKey: String, name: String, url: String): Profile? {
         val existing = list()
         val usedSlots = existing.map { it.slot }.toSet()
-        val freeSlot = (1..MAX_SLOTS).firstOrNull { it !in usedSlots } ?: return null
+        // Slot yang datanya sedang dibersihkan tidak dialokasikan
+        // ulang sampai pembersihan terverifikasi selesai (audit T2).
+        val freeSlot = (1..MAX_SLOTS).firstOrNull {
+            it !in usedSlots && !SlotData.isClearing(it)
+        } ?: return null
         val profile = Profile(
             id = UUID.randomUUID().toString(),
             name = name.ifBlank { Services.byKey(serviceKey)?.name ?: "Profil" },

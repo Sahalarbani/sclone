@@ -156,6 +156,69 @@ else:
             "${applicationId}.updatefileprovider"
         )
 
+# Backup sesi (audit v0.5.3 T1): allowBackup WAJIB false dan aturan
+# ekstraksi data + fullBackupContent WAJIB mengecualikan semua domain,
+# supaya profil Gecko/cookie/session/log tidak ikut Auto Backup cloud
+# maupun transfer antar-perangkat.
+if main_app is not None:
+    if main_app.get(f"{NS}allowBackup") != "false":
+        errors.append(
+            "manifest main: allowBackup harus false "
+            "(sesi login slot tidak boleh ikut backup)"
+        )
+    if main_app.get(f"{NS}dataExtractionRules") != \
+            "@xml/data_extraction_rules":
+        errors.append(
+            "manifest main: dataExtractionRules harus "
+            "@xml/data_extraction_rules"
+        )
+    if main_app.get(f"{NS}fullBackupContent") != "@xml/backup_rules":
+        errors.append(
+            "manifest main: fullBackupContent harus @xml/backup_rules"
+        )
+
+BACKUP_DOMAINS = {"root", "file", "database", "sharedpref", "external"}
+
+
+def check_exclude_all(rel_path, sections):
+    path = root / rel_path
+    if not path.is_file():
+        errors.append(f"{rel_path}: file aturan backup hilang")
+        return
+    tree = ET.parse(path)
+    for section in sections:
+        el = tree.getroot().find(section)
+        if el is None:
+            errors.append(f"{rel_path}: <{section}> hilang")
+            continue
+        excluded = {
+            e.get("domain") for e in el.findall("exclude")
+            if e.get("path") in (".", "./")
+        }
+        missing = BACKUP_DOMAINS - excluded
+        if missing:
+            errors.append(
+                f"{rel_path} <{section}>: domain belum dikecualikan "
+                f"penuh: {sorted(missing)}"
+            )
+
+
+check_exclude_all(
+    "app/src/main/res/xml/data_extraction_rules.xml",
+    ["cloud-backup", "device-transfer"],
+)
+check_exclude_all("app/src/main/res/xml/backup_rules.xml", ["."])
+
+# extractNativeLibs flavor gecko WAJIB true (hotfix v0.5.1, crash
+# native v0.5.0 saat false + R8). Jangan sampai regresi diam-diam.
+gecko_manifest = ET.parse(root / "app/src/gecko/AndroidManifest.xml")
+gecko_app = gecko_manifest.getroot().find("application")
+if gecko_app is None or gecko_app.get(f"{NS}extractNativeLibs") != "true":
+    errors.append(
+        "manifest gecko: extractNativeLibs harus true "
+        "(perilaku v0.5.1 yang terbukti jalan di HP user)"
+    )
+
 if errors:
     print("VERIFY MANIFEST GAGAL:")
     for e in errors:
@@ -165,5 +228,7 @@ print(
     "verify_manifest OK: webview 20 activity slot nyata :web1-:web20, "
     "gecko 20 activity slot nyata tanpa proses terpisah, "
     "nol activity-alias ber-process di main/webview/gecko, "
-    "provider+permission in-app update ada di manifest main"
+    "provider+permission in-app update ada, allowBackup=false + "
+    "aturan backup mengecualikan semua domain, extractNativeLibs "
+    "gecko true"
 )

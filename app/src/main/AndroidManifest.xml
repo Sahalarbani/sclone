@@ -15,9 +15,15 @@
          "install unknown apps" + konfirmasi installer). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- allowBackup=false + aturan ekstraksi mengecualikan semua
+         domain (audit v0.5.3 T1): profil Gecko, cookie/session
+         semua slot, metadata profil, dan log debug TIDAK boleh ikut
+         Auto Backup cloud maupun transfer antar-perangkat. -->
     <application
         android:name=".WebCloneApp"
-        android:allowBackup="true"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
         android:icon="@drawable/ic_webclone"
         android:label="@string/app_name"
         android:roundIcon="@drawable/ic_webclone"

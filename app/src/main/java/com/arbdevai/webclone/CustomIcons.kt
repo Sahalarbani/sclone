@@ -10,6 +10,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 import java.net.HttpURLConnection
+import java.net.InetAddress
 import java.net.URI
 import java.net.URL
 import java.util.concurrent.Executors
@@ -21,10 +22,22 @@ import java.util.concurrent.Executors
  * Cache lokal per profil di `filesDir/custom_icons/<profileId>.png`.
  *
  * Batas aman: hanya http/https, redirect maks 5 ke host terkait
- * (host sama / subdomain / induknya), HTML maks 512KB, manifest maks
- * 256KB, file ikon maks 512KB, timeout connect/read 5 detik, ikon
- * disimpan maks 192px. Gagal ambil ikon tidak menggagalkan profil:
- * UI fallback ke ikon bahasa. Log Debug hanya host, tanpa query.
+ * (host sama / subdomain / induknya) — termasuk kandidat ikon dan
+ * manifest, jadi fetch hanya ke domain user sendiri, bukan CDN/host
+ * asing yang dinyatakan halaman. Host privat/LAN/localhost/
+ * link-local/loopback ditolak di setiap hop redirect, termasuk
+ * hasil resolusi DNS host itu (audit v0.5.3 S1); penurunan HTTPS ke
+ * HTTP ditolak. Situs custom LAN tetap bisa dibuat/dibuka di
+ * profil, hanya ikonnya gagal aman ke fallback ikon bahasa.
+ * HTML maks 512KB, manifest maks 256KB, file ikon maks 512KB,
+ * timeout connect/read 5 detik, ikon disimpan maks 192px. Gagal
+ * ambil ikon tidak menggagalkan profil. Log Debug hanya host,
+ * tanpa query.
+ *
+ * Sisa risiko yang diketahui: pemeriksaan DNS dilakukan sebelum
+ * connect, HttpURLConnection me-resolve ulang saat connect, jadi
+ * DNS rebinding yang berubah di antara dua resolusi (TOCTOU) tidak
+ * tertutup penuh tanpa pinning IP + verifikasi TLS manual.
  */
 object CustomIcons {
 
@@ -123,8 +136,24 @@ object CustomIcons {
 
     private fun fetchBlocking(context: Context, profile: Profile): Boolean {
         val origin = originOf(profile.url) ?: return false
+        val originHost = hostOf(origin)
+        if (originHost == null || !isPublicHost(originHost)) {
+            // Situs LAN/localhost tetap bisa dibuka di profil, tapi
+            // ikonnya tidak diambil (anti SSRF ke jaringan lokal).
+            AppLog.log(
+                context, AppLog.Category.PROFIL,
+                "Ikon situs custom ditolak: host " +
+                    "${AppLog.hostOnly(profile.url)} bukan host publik " +
+                    "(privat/LAN/localhost), fallback ikon bahasa",
+            )
+            return false
+        }
+        val requireHttps = origin.startsWith("https://")
         val candidates = mutableListOf<Candidate>()
-        val page = fetchBytes(origin, MAX_HTML_BYTES, relatedToHost = hostOf(origin))
+        val page = fetchBytes(
+            origin, MAX_HTML_BYTES,
+            relatedToHost = originHost, requireHttps = requireHttps,
+        )
         if (page != null) {
             val html = String(page.bytes, Charsets.UTF_8)
             candidates += parseHtmlIcons(html, page.finalUrl)
@@ -133,7 +162,8 @@ object CustomIcons {
             if (manifestUrl != null) {
                 val manifest = fetchBytes(
                     manifestUrl, MAX_MANIFEST_BYTES,
-                    relatedToHost = hostOf(manifestUrl),
+                    relatedToHost = originHost,
+                    requireHttps = requireHttps,
                 )
                 if (manifest != null) {
                     candidates += parseManifestIcons(
@@ -153,7 +183,9 @@ object CustomIcons {
             .sortedByDescending { score(it) }
             .take(MAX_CANDIDATES)
         for (candidate in ordered) {
-            val bitmap = downloadIcon(candidate.url) ?: continue
+            val bitmap = downloadIcon(
+                candidate.url, originHost, requireHttps,
+            ) ?: continue
             return store(context, profile.id, bitmap)
         }
         return false
@@ -250,9 +282,15 @@ object CustomIcons {
             .maxOrNull() ?: 0
     }
 
-    private fun downloadIcon(url: String): Bitmap? {
-        val fetched = fetchBytes(url, MAX_ICON_BYTES, relatedToHost = null)
-            ?: return null
+    private fun downloadIcon(
+        url: String,
+        relatedToHost: String?,
+        requireHttps: Boolean,
+    ): Bitmap? {
+        val fetched = fetchBytes(
+            url, MAX_ICON_BYTES,
+            relatedToHost = relatedToHost, requireHttps = requireHttps,
+        ) ?: return null
         val bytes = extractIcoPng(fetched.bytes) ?: fetched.bytes
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
@@ -334,19 +372,32 @@ object CustomIcons {
     }
 
     /**
-     * GET tanpa cookie, redirect manual maks [MAX_REDIRECTS]. Bila
-     * [relatedToHost] diisi, redirect hanya ke host terkait host itu;
-     * untuk ikon, href yang dinyatakan halaman sendiri boleh menunjuk
-     * CDN situs itu, jadi redirect ikon dibatasi jumlah + skema saja.
+     * GET tanpa cookie, redirect manual maks [MAX_REDIRECTS].
+     * Setiap hop (URL awal + semua redirect) wajib: http/https tanpa
+     * userinfo, host terkait [relatedToHost] (domain user sendiri),
+     * host publik (bukan privat/LAN/localhost/link-local/loopback,
+     * termasuk hasil DNS), dan tidak turun dari HTTPS ke HTTP bila
+     * [requireHttps]. Satu hop melanggar = seluruh fetch gagal aman.
      */
     private fun fetchBytes(
         startUrl: String,
         maxBytes: Int,
         relatedToHost: String?,
+        requireHttps: Boolean,
     ): Fetched? {
         var current = startUrl
         repeat(MAX_REDIRECTS + 1) {
             if (!isHttpUrl(current)) return null
+            if (requireHttps && !current.startsWith("https://")) {
+                return null // penurunan HTTPS -> HTTP ditolak
+            }
+            val hopHost = hostOf(current) ?: return null
+            if (relatedToHost != null &&
+                !isRelatedHost(relatedToHost, hopHost)
+            ) {
+                return null
+            }
+            if (!isPublicHost(hopHost)) return null
             var connection: HttpURLConnection? = null
             try {
                 connection = (URL(current).openConnection() as HttpURLConnection)
@@ -436,6 +487,135 @@ object CustomIcons {
         URI(url).host?.lowercase()
     } catch (_: Exception) {
         null
+    }
+
+    /**
+     * Host boleh di-fetch untuk ikon hanya bila publik: bukan
+     * localhost/nama LAN, bukan IP privat/loopback/link-local/
+     * CGNAT/multicast/reserved, dan SEMUA hasil resolusi DNS-nya
+     * publik. Gagal resolve = ditolak (gagal aman).
+     */
+    private fun isPublicHost(host: String): Boolean {
+        val lower = host.lowercase().trim().trimEnd('.')
+        if (lower.isEmpty()) return false
+        if (lower == "localhost" || lower.endsWith(".localhost") ||
+            lower.endsWith(".local") || lower.endsWith(".internal") ||
+            lower.endsWith(".lan") || lower.endsWith(".home.arpa") ||
+            lower.endsWith(".intranet") || lower.endsWith(".corp") ||
+            lower.endsWith(".home")
+        ) {
+            return false
+        }
+        // Literal IP (termasuk bentuk aneh yang dipahami resolver,
+        // mis. desimal tunggal) diperiksa tanpa DNS publik.
+        parseIpLiteral(lower)?.let { return isPublicAddress(it) }
+        val addresses = try {
+            InetAddress.getAllByName(lower)
+        } catch (_: Exception) {
+            return false
+        }
+        if (addresses.isEmpty()) return false
+        return addresses.all { isPublicAddress(it.address) }
+    }
+
+    /** Byte alamat IP literal, atau null bila host adalah nama DNS. */
+    private fun parseIpLiteral(host: String): ByteArray? {
+        // IPv6 literal (URI.host tanpa kurung siku).
+        if (host.contains(':')) {
+            return try {
+                InetAddress.getByName(host).address
+            } catch (_: Exception) {
+                byteArrayOf(0) // literal rusak: perlakukan non-publik
+            }
+        }
+        // IPv4 dotted desimal.
+        val parts = host.split('.')
+        if (parts.size == 4 && parts.all { part ->
+                part.isNotEmpty() && part.all { it.isDigit() }
+            }
+        ) {
+            val bytes = ByteArray(4)
+            for ((index, part) in parts.withIndex()) {
+                val value = part.toIntOrNull() ?: return byteArrayOf(0)
+                if (value !in 0..255) return byteArrayOf(0)
+                bytes[index] = value.toByte()
+            }
+            return bytes
+        }
+        // Bentuk numerik lain (desimal tunggal, hex, oktal) yang
+        // dipahami resolver sebagai IP: serahkan ke InetAddress,
+        // jangan perlakukan sebagai nama DNS publik.
+        val numericish = host.all { it.isDigit() } ||
+            host.startsWith("0x") ||
+            (parts.size in 1..3 && parts.all { part ->
+                part.isNotEmpty() && part.all { it.isDigit() }
+            })
+        if (numericish) {
+            return try {
+                InetAddress.getByName(host).address
+            } catch (_: Exception) {
+                byteArrayOf(0)
+            }
+        }
+        return null
+    }
+
+    private fun isPublicAddress(bytes: ByteArray): Boolean {
+        return when (bytes.size) {
+            4 -> isPublicIpv4(bytes)
+            16 -> isPublicIpv6(bytes)
+            else -> false
+        }
+    }
+
+    private fun isPublicIpv4(b: ByteArray): Boolean {
+        val a = b[0].toInt() and 0xFF
+        val c = b[1].toInt() and 0xFF
+        return when {
+            a == 0 -> false // 0.0.0.0/8 "this host"
+            a == 10 -> false // privat
+            a == 100 && c in 64..127 -> false // CGNAT 100.64/10
+            a == 127 -> false // loopback
+            a == 169 && c == 254 -> false // link-local
+            a == 172 && c in 16..31 -> false // privat
+            a == 192 && c == 0 -> false // blok khusus 192.0.0.0/16
+            a == 192 && c == 88 -> false // 6to4 relay anycast lama
+            a == 192 && c == 168 -> false // privat LAN
+            a == 198 && c in 18..19 -> false // benchmark 198.18/15
+            a == 198 && c == 51 -> false // blok dokumentasi 198.51.0.0/16
+            a == 203 && c == 0 -> false // blok dokumentasi 203.0.0.0/16
+            a >= 224 -> false // multicast + reserved + broadcast
+            else -> true
+        }
+    }
+
+    private fun isPublicIpv6(b: ByteArray): Boolean {
+        val first = b[0].toInt() and 0xFF
+        val second = b[1].toInt() and 0xFF
+        // :: (unspecified) dan ::1 (loopback)
+        if (b.all { it.toInt() == 0 }) return false
+        if (b.dropLast(1).all { it.toInt() == 0 } &&
+            b[15].toInt() == 1
+        ) {
+            return false
+        }
+        // IPv4-mapped ::ffff:a.b.c.d: nilai alamat IPv4-nya.
+        if (b.take(10).all { it.toInt() == 0 } &&
+            (b[10].toInt() and 0xFF) == 0xFF &&
+            (b[11].toInt() and 0xFF) == 0xFF
+        ) {
+            return isPublicIpv4(b.copyOfRange(12, 16))
+        }
+        return when {
+            first == 0xFE && (second and 0xC0) == 0x80 -> false // fe80::/10 link-local
+            (first and 0xFE) == 0xFC -> false // fc00::/7 unique-local
+            first == 0xFF -> false // multicast
+            first == 0x20 && second == 0x01 &&
+                (b[2].toInt() and 0xFF) == 0x0D &&
+                (b[3].toInt() and 0xFF) == 0xB8 -> false // dokumentasi
+            first == 0x01 && second == 0x00 -> false // 100::/64 discard
+            else -> true
+        }
     }
 
     private fun isRelatedHost(a: String?, b: String?): Boolean {

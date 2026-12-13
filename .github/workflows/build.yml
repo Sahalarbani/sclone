@@ -39,6 +39,13 @@ jobs:
       - name: Verify manifest isolation guard (source)
         run: python3 scripts/verify_manifest.py
 
+      # Guard audit v0.5.3 T3: versi tidak naik / tag versi sama dari
+      # commit lain = CI gagal sebelum build, asset rilis lama tidak
+      # pernah tertimpa diam-diam. Self-test keputusan + larangan
+      # flag-timpa di workflow ikut dijalankan.
+      - name: Verify release version guard (self-test)
+        run: python3 scripts/verify_release_version.py --self-test
+
       # Guard bug 0.5.2: root layout kartu grid (item_*_grid.xml)
       # tidak boleh layout_height match_parent — baris grid
       # wrap_content di dalam ScrollView membuat kartu kolaps
@@ -78,6 +85,15 @@ jobs:
           print("version", version, "versionCode", code)
           PY
 
+      - name: Verify release version not already published
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/verify_release_version.py \
+            --version "$SCLONE_VERSION" \
+            --sha "$GITHUB_SHA" \
+            --repo "$GITHUB_REPOSITORY"
+
       # Keystore release dari secret base64 ke file temp runner.
       # Tanpa secret build HARUS gagal jelas, bukan diam-diam unsigned
       # (APK unsigned tidak bisa dipasang/dipakai in-app update).
@@ -93,7 +109,7 @@ jobs:
           echo "SCLONE_KEYSTORE_PATH=$RUNNER_TEMP/sclone-release.keystore" >> "$GITHUB_ENV"
           ls -l "$RUNNER_TEMP/sclone-release.keystore"
 
-      - name: Build Gecko release APK (signed, R8)
+      - name: Build Gecko release APK (signed, R8 off)
         env:
           SCLONE_KEYSTORE_PASSWORD: ${{ secrets.SCLONE_KEYSTORE_PASSWORD }}
           SCLONE_KEY_ALIAS: ${{ secrets.SCLONE_KEY_ALIAS }}
@@ -140,8 +156,11 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      # Publikasi release idempotent: rerun versi sama meng-upload
-      # ulang asset dengan --clobber, bukan gagal.
+      # Publikasi release TANPA menimpa asset (audit T3): tidak ada
+      # flag-timpa. Release versi ini sudah ada hanya boleh pada run
+      # ulang commit yang sama (guard versi di atas); asset yang
+      # sudah ada wajib sama persis (digest SHA-256) lalu dilewati,
+      # asset berbeda = CI gagal. Asset belum ada = upload biasa.
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -149,14 +168,31 @@ jobs:
           cat > release-notes.md <<NOTES
           Sclone Gecko v$SCLONE_VERSION (versionCode $SCLONE_VERSION_CODE).
 
-          - Hotfix 0.5.3: kartu folder layanan di home, grid akun di dalam folder (+ kartu Akun baru), dan grid hasil pencarian sekarang tampil (di 0.5.2 kartu grid kolaps tidak terlihat karena root layout match_parent di baris wrap_content dalam ScrollView). Home tetap satu kartu per layanan/domain, ketuk membuka folder.
+          - Backup sesi dimatikan: profil, cookie/session semua slot, metadata, dan log tidak ikut Auto Backup cloud maupun transfer antar-perangkat.
+          - Hapus data slot sekarang ditunggu sampai terverifikasi bersih: sesi profil yang masih terbuka ditutup otomatis, slot tidak bisa dibuka/dipakai ulang selama pembersihan, dan kegagalan tampil jelas (bukan sukses palsu).
+          - Popup, izin kamera/mikrofon/lokasi, dan prompt masuk (HTTP auth) menampilkan origin/host peminta; kata sandi auth dimasking.
+          - Ikon situs custom menolak host privat/LAN/localhost (termasuk redirect dan hasil DNS) serta penurunan HTTPS ke HTTP; situs LAN tetap bisa dibuka, ikonnya fallback.
+          - Cek pembaruan yang gagal (jaringan/rate limit) tidak lagi mengunci cek otomatis 24 jam; unduhan pembaruan dibatasi ukuran wajar.
+          - Pipeline release menolak menimpa asset versi yang sama; versi wajib naik untuk binary baru.
           - In-app update dari GitHub Releases: cek otomatis maks sekali/24 jam, atau manual di tab Debug > Pembaruan. Unduhan diverifikasi (package, versionCode, signature, SHA-256) sebelum dipasang.
-          - Release ditandatangani keystore tetap Sclone, signature sama dengan 0.5.2: update dari dalam aplikasi mulus tanpa uninstall, data profil/login tetap. (Versi debug lama 0.4.0 ke bawah signature-nya berbeda dan harus uninstall dulu.)
+          - Release ditandatangani keystore tetap Sclone, signature sama dengan 0.5.3: update dari dalam aplikasi mulus tanpa uninstall, data profil/login tetap.
           - Native lib diekstrak saat install (extractNativeLibs=true) dan R8/shrinkResources mati, sama seperti hotfix 0.5.1 yang terbukti jalan: stabilitas di atas ukuran.
           NOTES
           if gh release view "$SCLONE_TAG" >/dev/null 2>&1; then
-            echo "Release $SCLONE_TAG sudah ada, upload ulang asset (--clobber)"
-            gh release upload "$SCLONE_TAG" "out/$SCLONE_APK" --clobber
+            EXISTING_DIGEST=$(gh release view "$SCLONE_TAG" --json assets \
+              --jq ".assets[] | select(.name == \"$SCLONE_APK\") | .digest // empty")
+            if [ -n "$EXISTING_DIGEST" ]; then
+              LOCAL_SHA="sha256:$(sha256sum "out/$SCLONE_APK" | cut -d' ' -f1)"
+              if [ "$EXISTING_DIGEST" = "$LOCAL_SHA" ]; then
+                echo "Asset $SCLONE_APK sudah ada dan sama persis ($LOCAL_SHA), publish dilewati (run ulang commit yang sama)"
+              else
+                echo "::error::Asset $SCLONE_APK di release $SCLONE_TAG berbeda (ada: $EXISTING_DIGEST, build ini: $LOCAL_SHA). Asset rilis tidak boleh ditimpa; naikkan versi."
+                exit 1
+              fi
+            else
+              echo "Release $SCLONE_TAG ada tanpa asset $SCLONE_APK, upload asset"
+              gh release upload "$SCLONE_TAG" "out/$SCLONE_APK"
+            fi
           else
             gh release create "$SCLONE_TAG" "out/$SCLONE_APK" \
               --title "Sclone Gecko v$SCLONE_VERSION" \
