@@ -38,7 +38,7 @@ class PureLogicTest {
             ),
             customLabel = "Custom",
         )
-        assertEquals(3, folders.size)
+        assertEquals(4, folders.size)
         val chatgpt = folders.first { it.key == "svc:chatgpt" }
         assertEquals(2, chatgpt.accounts.size)
         assertEquals(ServiceCategory.AI, chatgpt.category)
@@ -47,6 +47,8 @@ class PureLogicTest {
         assertEquals("Example", example.displayName)
         val www = folders.first { it.key == "custom:example.co.id" }
         assertEquals("Example", www.displayName)
+        val lain = folders.first { it.key == "custom:lain.com" }
+        assertEquals(1, lain.accounts.size)
     }
 
     @Test
