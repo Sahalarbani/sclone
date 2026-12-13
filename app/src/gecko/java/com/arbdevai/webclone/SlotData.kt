@@ -201,19 +201,17 @@ object SlotData {
             // pesan Gecko sudah memproses dispatch pembersihan di
             // atas, sekaligus bahan verifikasi izin context ini.
             try {
-                runtime.storageController.getAllPermissions()
-                    .accept { permissions ->
-                        onBarrier(number, permissions)
-                    }
-                    .exceptionally { error ->
+                runtime.storageController.getAllPermissions().accept(
+                    { permissions -> onBarrier(number, permissions) },
+                    { error: Throwable ->
                         AppLog.log(
                             context, AppLog.Category.ERROR,
                             "Pembersihan data slot $slot gagal barrier: " +
-                                (error?.javaClass?.simpleName ?: "?"),
+                                error.javaClass.simpleName,
                         )
                         answer(ClearOutcome.FAILED)
-                        null
-                    }
+                    },
+                )
             } catch (e: Exception) {
                 AppLog.log(
                     context, AppLog.Category.ERROR,
