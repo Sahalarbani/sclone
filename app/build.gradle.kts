@@ -120,6 +120,11 @@ android {
         checkDependencies = false
         abortOnError = true
         warningsAsErrors = false
+        // NotificationPermission berasal dari exoplayer bawaan
+        // GeckoView, bukan kode aplikasi: Sclone tidak memposting
+        // notifikasi apa pun. Menambah izin POST_NOTIFICATIONS
+        // hanya untuk lint adalah permission creep.
+        disable += "NotificationPermission"
     }
 
     packaging {

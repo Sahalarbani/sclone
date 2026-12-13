@@ -1,5 +1,6 @@
 package com.arbdevai.webclone
 
+import android.annotation.SuppressLint
 import android.content.Context
 import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoRuntime
@@ -30,6 +31,11 @@ object GeckoRuntimeHolder {
         }
     }
 
+    // WrongConstant: anotasi @IntDef CookieBehavior di AAR
+    // GeckoView 128 belum memuat ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS
+    // padahal konstanta itu ada di dex/runtime 128 (terverifikasi)
+    // dan dipakai Firefox untuk isolasi cookie pihak ketiga.
+    @SuppressLint("WrongConstant")
     private fun create(appContext: Context): GeckoRuntime {
         val startedAt = System.currentTimeMillis()
         val settings = GeckoRuntimeSettings.Builder()
