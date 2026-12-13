@@ -20,3 +20,10 @@
 
 -keepattributes Signature, InnerClasses, EnclosingMethod
 -dontwarn org.mozilla.**
+
+# SnakeYAML (transitif GeckoView) mereferensikan java.beans.* (API
+# desktop, tidak ada di Android) dari jalur introspeksi yang tidak
+# dipakai di Android. Tanpa ini R8 gagal "Missing classes"
+# (CI 49136379355). dontwarn, bukan keep: class-nya memang tidak ada.
+-dontwarn java.beans.**
+-dontwarn org.yaml.snakeyaml.**
