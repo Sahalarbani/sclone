@@ -31,14 +31,27 @@ object GeckoRuntimeHolder {
     }
 
     private fun create(appContext: Context): GeckoRuntime {
+        val startedAt = System.currentTimeMillis()
         val settings = GeckoRuntimeSettings.Builder()
-            // Samakan perilaku login dengan varian WebView (cookie pihak
-            // ketiga diterima) supaya alur Google/OAuth tidak patah oleh
-            // pemblokiran tracker bawaan. Ini tetap per contextId: cookie
-            // slot A tidak pernah terlihat oleh slot B.
+            // Cookie pihak ketiga DIISOLASI per situs utama (dynamic
+            // first-party isolation / Total Cookie Protection, audit
+            // S3), bukan lagi ACCEPT_ALL. Ini perilaku bawaan Firefox
+            // modern: cookie pihak ketiga tidak diblokir membabi
+            // buta (yang bisa mematahkan login Google/OAuth), tetapi
+            // dipartisi per situs yang sedang dibuka sehingga tracker
+            // tidak bisa mengikuti user lintas situs di dalam satu
+            // slot. Cookie pihak pertama (login di domain layanannya
+            // sendiri) tidak berubah, jadi sesi login lama tetap
+            // berlaku. Isolasi antar slot tetap dari contextId:
+            // cookie slot A tidak pernah terlihat oleh slot B.
+            // Konstanta terbukti ada di GeckoView 128 yang dibundel
+            // (dex v0.5.4: ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS).
             .contentBlocking(
                 ContentBlocking.Settings.Builder()
-                    .cookieBehavior(ContentBlocking.CookieBehavior.ACCEPT_ALL)
+                    .cookieBehavior(
+                        ContentBlocking.CookieBehavior
+                            .ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS
+                    )
                     .build()
             )
             .javaScriptEnabled(true)
@@ -46,7 +59,10 @@ object GeckoRuntimeHolder {
         val runtime = GeckoRuntime.create(appContext, settings)
         AppLog.log(
             appContext, AppLog.Category.SISTEM,
-            "Runtime Gecko siap (proses ${AppLog.processName()})",
+            "Runtime Gecko siap dalam " +
+                "${System.currentTimeMillis() - startedAt} ms " +
+                "(proses ${AppLog.processName()}, cookie pihak " +
+                "ketiga diisolasi per situs)",
         )
         return runtime
     }

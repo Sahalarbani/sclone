@@ -16,7 +16,8 @@
     <dimen name="search_height">48dp</dimen>
     <dimen name="button_height">52dp</dimen>
     <dimen name="button_height_secondary">48dp</dimen>
-    <dimen name="chip_height">36dp</dimen>
+    <!-- Chip filter: target sentuh minimal 48dp (audit S11). -->
+    <dimen name="chip_height">48dp</dimen>
     <dimen name="navbar_height">64dp</dimen>
     <dimen name="touch_target">48dp</dimen>
     <dimen name="icon_control">20dp</dimen>

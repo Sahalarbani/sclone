@@ -7,24 +7,27 @@
 > itu bisa dilakukan terpisah, dengan konsekuensi terinstall sebagai
 > aplikasi baru.
 >
-> **0.4.0-gecko** (versionCode 6, flavor gecko): paket fitur Gecko —
-> menu profil (tekan lama / titik tiga: Buka/Edit/Duplikat/Hapus data
-> slot/Hapus profil), grid layanan berkategori AI/Sosial/Custom
-> (folder layanan di home sejak 0.5.2: satu kartu per layanan/domain,
-> isi folder grid akun 2 kolom, pencarian langsung ke akun),
-> logo ori berwarna semua layanan bawaan, dan ikon situs custom dari
-> domain user sendiri. Flavor webview dibekukan di v0.3.0
-> (versionCode 4); fokus pengembangan hanya Gecko.
+> **0.5.5-gecko** (versionCode 12, flavor gecko) adalah rilis kini:
+> folder layanan grid 2 kolom (satu kartu per layanan/domain, isi
+> folder grid akun, pencarian langsung ke akun), menu profil
+> (Buka/Edit/Duplikat/Hapus data profil/Hapus profil), logo ori
+> berwarna, ikon situs custom dari domain sendiri, in-app update
+> dari GitHub Releases, backup sesi mati, hapus data slot ditunggu
+> sampai terverifikasi, satu sesi profil hidup, cookie pihak ketiga
+> diisolasi per situs, dan perbaikan crash popup OAuth. Flavor
+> webview **dibekukan** di v0.3.0 (versionCode 4), tidak dibangun CI
+> dan tidak dihapus tanpa keputusan user; fokus hanya Gecko.
 
 Multi-akun web yang **beneran terisolasi** — bukan cookie-swap.
 
-Tiap profil (akun) berjalan di proses Android sendiri (`:web1` … `:web20`)
-dan memakai direktori data WebView sendiri lewat
-`WebView.setDataDirectorySuffix("slot<N>")`. Artinya tiap akun punya
-profil Chromium sendiri: cookie, localStorage, IndexedDB, cache, dan
-service worker terpisah. Buka akun A tidak pernah menyentuh data akun B,
-dan tidak ada kode yang menyalin cookie antar profil — di v1 bahkan
-tidak ada import/export cookie sama sekali.
+Di flavor Gecko (rilis kini), tiap profil memakai container
+`GeckoSessionSettings.contextId("slot<N>")` dalam satu runtime:
+cookie jar dan penyimpanan web (localStorage, IndexedDB, cache)
+terpartisi per slot dan persisten. Buka akun A tidak pernah
+menyentuh data akun B, popup OAuth memakai container slot yang
+sama, dan tidak ada kode yang menyalin cookie antar profil — tidak
+ada import/export cookie sama sekali. Flavor WebView beku memakai
+pola lama proses per slot + `setDataDirectorySuffix` (lihat bawah).
 
 Dibuat sebagai jawaban atas bedah `ngewed clone 0.3.8`, yang ternyata
 hanya menukar cookie di satu WebView bersama (lihat
@@ -36,8 +39,8 @@ Rombak UI (Bagian 1-2, dirilis sebagai v0.3.0) mengganti tampilan lama
 dengan design system **light**: latar putih solid, teks gelap, aksen
 biru, tanpa glass/navy. Navigasi utama adalah **navbar floating 3 tab**
 di bawah — **Profil** (folder layanan + pencarian), **Layanan** (grid
-layanan berkategori AI / Sosial / Custom + pencarian), dan **Debug**
-(info aplikasi/engine + log). Layar profil memakai top bar modern
+layanan berkategori AI / Sosial / Custom + pencarian), dan **Info & Log**
+(info aplikasi/mesin browser + log + pembaruan + lisensi). Layar profil memakai top bar modern
 (ikon layanan, nama profil, badge slot, host, menu berikon).
 
 ### Ikon layanan
@@ -51,16 +54,16 @@ brand masing-masing; dipakai nominatif hanya untuk menandai layanan
 tujuan profil. **Situs custom** mengambil ikon dari domain user itu
 sendiri saja (cache per profil, tanpa favicon pihak ketiga, tanpa
 cookie); tile simbol hanya fallback bila ikonnya belum/gagal dimuat.
-**Ikon UI** (navigasi, menu, error, izin, Debug) dari **Material
+**Ikon UI** (navigasi, menu, error, izin, Info & Log) dari **Material
 Symbols** Google, lisensi **Apache-2.0**.
 
-### Menu Debug & log
+### Menu Info & Log
 
-Tab **Debug** menampilkan info aplikasi (nama, versi, package, engine
+Tab **Info & Log** menampilkan info aplikasi (nama, versi, paket aplikasi, mesin browser
 — versi WebView/Chromium di flavor webview, versi GeckoView + status
 runtime di flavor gecko — dan slot terpakai) serta log aktivitas
 aplikasi lintas proses (maks 500 entri terbaru; tiap proses slot
-menulis file log-nya sendiri, layar Debug menggabungkannya). Log bisa
+menulis file log-nya sendiri, layar Info & Log menggabungkannya). Log bisa
 difilter per kategori (Slot/Navigasi/Error), disalin, dan dibersihkan.
 
 Jaminan privasi log: **cookie, token, dan password tidak pernah
@@ -106,7 +109,7 @@ direktori data per slot benar-benar terpisah, flavor gecko tanpa
 proses terpisah (satu runtime, isolasi `contextId` — lihat bawah).
 Judul layar profil menampilkan nomor slot dan logcat tag
 `ScloneSlot` mencatat slot + nama proses (+ `contextId` di Gecko)
-supaya isolasi bisa diverifikasi saat tes; tab Debug juga mencatat
+supaya isolasi bisa diverifikasi saat tes; tab Info & Log juga mencatat
 slot/proses yang sama. Perbaikan ini sudah ada di `main` sejak
 v0.3.0 (kedua flavor). Guard CI `scripts/verify_manifest.py` (dari
 main, diadaptasi dua flavor) dan `scripts/verify_slot_components.py`
@@ -144,11 +147,13 @@ perbandingan; branch itu tidak dihapus), dengan UI yang sama persis
 supaya engine bisa dibandingkan secara adil:
 
 - `webview` — **Sclone** v0.3.0 / versionCode 4 (package
-  `com.arbdevai.webclone`, proses per slot).
-  Artifact CI: `Sclone-v0.3.0-debug.apk`.
-- `gecko` — **Sclone Gecko** 0.4.0-gecko / versionCode 6 (package
+  `com.arbdevai.webclone`, proses per slot). **Dibekukan**: tidak
+  dibangun CI, tidak dihapus tanpa keputusan user, dan tidak boleh
+  dianggap fallback siap pakai sampai dibangun + dites lagi.
+- `gecko` — **Sclone Gecko** 0.5.5-gecko / versionCode 12 (package
   `com.arbdevai.webclone.gecko`), bisa terinstall berdampingan dengan
-  varian WebView. Artifact CI: `Sclone-Gecko-v0.4.0-debug.apk`.
+  varian WebView. Distribusi GitHub Release `v0.5.5-gecko`, asset
+  `Sclone-Gecko-v0.5.5.apk`, dibaca in-app update.
 
 ### Kenapa isolasinya beda dari pola proses-per-slot
 
@@ -199,25 +204,52 @@ Android + satu identitas perangkat.
   scheme aplikasi diblokir (intent:// diurai ke fallback), file
   chooser, izin kamera/mic/lokasi, download, progress, back, halaman
   error + coba lagi, restore sesi saat rekreasi.
+- **Satu sesi profil hidup** (0.5.5): membuka profil lain menutup
+  sesi lama (login tetap di container), slot yang sama tidak
+  terbuka dua kali, rotasi tidak memutus sesi/popup/prompt.
+- **Kontinuitas verifikasi** (0.5.5): minimize/pindah aplikasi
+  untuk verifikasi Google/layanan lain tidak menutup sesi atau
+  popup; kembali ke Sclone melanjutkan halaman yang sama selama
+  proses hidup. Bila proses benar-benar mati (crash/dibunuh
+  sistem/force-stop), membuka profil yang sama memulihkan state
+  Gecko atau URL terakhir yang aman (tanpa query/token di metadata
+  aplikasi) dalam jendela 30 menit. Batas Android: bila sistem
+  membunuh proses dan state Gecko ikut hilang, verifikasi mungkin
+  harus diulang dari halaman pemulihan itu — tidak ada aplikasi
+  yang bisa menjamin sesi web tetap hidup sesudah prosesnya mati.
+- Cookie pihak ketiga **diisolasi per situs** (dynamic first-party
+  isolation, seperti Firefox modern), bukan diterima bebas; Storage
+  Access dan DRM ditanyakan dengan origin peminta. Halaman http
+  ditandai tidak aman di bar atas.
 
 ## Build & rilis
 
 Build hanya lewat GitHub Actions (`.github/workflows/build.yml`):
-tiap push ke `main` menjalankan kedua guard
-(`verify_slot_components.py` + `verify_manifest.py`), membangun
-**hanya flavor Gecko release** (`assembleGeckoRelease`, tanpa
-R8/shrink sejak hotfix 0.5.1, ditandatangani keystore release tetap dari GitHub
-Actions secrets `SCLONE_*`), memverifikasi komponen slot + signature
-di APK hasil build, lalu menerbitkan GitHub Release dengan tag
-`v<versi>-gecko` dan asset `Sclone-Gecko-v<versi>.apk` (versi dibaca
-dari `app/build.gradle.kts`). Flavor webview dibekukan di 0.3.0 dan
-tidak dibangun CI lagi. Tidak ada build lokal.
+tiap push ke `main` menjalankan guard source
+(`verify_slot_components.py`, `verify_manifest.py`,
+`verify_release_version.py`, `verify_grid_layouts.py`,
+`verify_session_lifecycle.py`), unit test logika murni + lint,
+lalu membangun **hanya flavor Gecko release**
+(`assembleGeckoRelease`, tanpa R8/shrink sejak hotfix 0.5.1,
+ditandatangani keystore release tetap dari GitHub Actions secrets
+`SCLONE_*`), memverifikasi komponen slot + signature di APK hasil
+build, dan job publish terpisah (tanpa secret signing) menerbitkan
+GitHub Release dengan tag `v<versi>-gecko` dan asset
+`Sclone-Gecko-v<versi>.apk` (versi dibaca dari
+`app/build.gradle.kts`). Semua action dipin ke SHA commit.
+Flavor webview dibekukan di 0.3.0 dan tidak dibangun CI lagi.
+Tidak ada build lokal.
+
+Lisensi komponen pihak ketiga (GeckoView MPL-2.0, AndroidX/Kotlin/
+SnakeYAML/Material Symbols Apache-2.0, komponen LGPL, GMS
+proprietary) ada di `THIRD_PARTY_NOTICES.md` dan di aplikasi
+(tab Info & Log > Lisensi pihak ketiga).
 
 ## Pembaruan in-app (0.5.0-gecko)
 
 Sclone Gecko mengecek GitHub Releases repo ini (endpoint `latest`,
 tanpa token): otomatis maks sekali/24 jam saat app dibuka, atau
-manual di tab Debug > Pembaruan. Versi dibandingkan numerik
+manual di tab Info & Log > Pembaruan. Versi dibandingkan numerik
 (semver tag vs versionName terinstall); downgrade tidak ditawarkan.
 Unduhan masuk `cacheDir/updates`, bisa dibatalkan, dan diverifikasi
 sebelum dipasang (package sama, versionCode lebih tinggi, signature
@@ -239,7 +271,7 @@ diekstrak lagi (`extractNativeLibs=true`). Konsekuensinya APK
 unduhan kembali ±88 MiB tetapi ukuran terinstall naik lagi
 (±235 MiB + data profil/cache). Keselamatan runtime di atas ukuran;
 optimasi dicoba lagi terpisah dengan tes HP. Sejak 0.5.1 crash juga
-dicatat ke log Debug: uncaught exception Java langsung, crash
+dicatat ke log Info & Log: uncaught exception Java langsung, crash
 native dilaporkan saat aplikasi dibuka berikutnya lewat
 ApplicationExitInfo (waktu, reason, status).
 
@@ -248,7 +280,7 @@ ApplicationExitInfo (waktu, reason, status).
 - Part 2a (selesai, v0.2.0): fix navigasi tetap di slot + login Google
   (lihat di atas).
 - Rombak UI (selesai, v0.3.0 / 0.3.0-gecko): tema light, ikon brand
-  asli, navbar modern, menu Debug/log; dua flavor digabung ke `main`.
+  asli, navbar modern, menu Info & Log; dua flavor digabung ke `main`.
 - Paket fitur Gecko (selesai, 0.4.0-gecko): menu profil, grid
   berkategori AI/Sosial/Custom, logo ori berwarna, ikon situs
   custom dari domain user sendiri.
@@ -256,6 +288,18 @@ ApplicationExitInfo (waktu, reason, status).
   berkategori AI/Sosial/Custom + badge jumlah akun, ketuk membuka
   grid akun 2 kolom + kartu "+ Akun baru", pencarian nama profil/
   layanan langsung membuka akun; toggle grid/daftar dihapus.
-- Berikutnya (rencana): backup profil terenkripsi (bukan cookie
-  mentah), hapus slot yang lebih kuat, slot tambahan di atas 20,
-  WebView per-profil user-agent (opsional), mode desktop per profil.
+- Sisa audit v0.5.3 (selesai, 0.5.5-gecko): back stack/satu sesi,
+  rotasi/callback, loading runtime, cookie pihak ketiga + indikator
+  http, batas download/upload, crash log, aksesibilitas/bahasa UI,
+  validasi dialog, unit test + lint, README/lisensi, CI dipin SHA,
+  plus perbaikan crash popup OAuth dan kontinuitas verifikasi.
+- Berikutnya (proyek besar terpisah): naikkan toolchain
+  (Gradle/AGP/Kotlin/compileSdk) bertahap dengan CI hijau tiap
+  langkah, lalu GeckoView ke stable terkini dan tes regresi penuh
+  di HP (login, popup OAuth, izin, download, file chooser, passkey,
+  isolasi dua akun). Engine 128 dari Juli 2024 adalah risiko
+  keamanan terbesar yang tersisa. R8/extractNativeLibs diuji
+  terpisah satu variabel dengan tes HP, tidak dicampur.
+- Berikutnya (rencana lain): backup profil terenkripsi (bukan
+  cookie mentah), slot tambahan di atas 20, mode desktop per
+  profil, keputusan nasib flavor WebView beku.

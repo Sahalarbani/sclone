@@ -61,22 +61,11 @@ class MainActivity : Activity() {
     private var openFolderKey: String? = null
     private var currentTab = Tab.PROFILES
     private var logFilter = LogFilter.ALL
-    // Keadaan kartu Pembaruan (tab Debug, flavor gecko saja).
+    // Keadaan kartu Pembaruan (tab Info & Log, flavor gecko saja).
     private var updateHandle: UpdateManager.DownloadHandle? = null
     private var updateChecking = false
     private var updateStatusOverride: String? = null
     private var visibleLogs: List<AppLog.Entry> = emptyList()
-
-    /** Satu folder layanan di home: layanan bawaan atau satu domain custom. */
-    private data class ServiceFolder(
-        val key: String,
-        val category: ServiceCategory,
-        val service: Service?,
-        val displayName: String,
-        val domain: String,
-        /** Akun terurut lastOpenedAt terbaru -> nama -> slot. */
-        val accounts: List<Profile>,
-    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -128,9 +117,57 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.debug_clear).setOnClickListener { confirmClearLogs() }
         setupUpdateCard()
 
+        // Pulihkan keadaan UI sesudah rekreasi/proses mati (audit
+        // T5): tab, folder terbuka, pencarian, filter log. Rotasi
+        // biasa tidak me-recreate (configChanges flavor gecko).
+        if (savedInstanceState != null) {
+            openFolderKey = savedInstanceState.getString(STATE_FOLDER)
+            logFilter = try {
+                LogFilter.valueOf(
+                    savedInstanceState.getString(STATE_LOG_FILTER) ?: "ALL"
+                )
+            } catch (_: Exception) {
+                LogFilter.ALL
+            }
+            savedInstanceState.getString(STATE_SEARCH)?.let {
+                if (it.isNotEmpty()) searchInput.setText(it)
+            }
+            savedInstanceState.getString(STATE_SERVICE_SEARCH)?.let {
+                if (it.isNotEmpty()) serviceSearchInput.setText(it)
+            }
+        }
+        findViewById<View>(R.id.licenses_button).setOnClickListener {
+            showLicenses()
+        }
         renderServices()
-        selectTab(Tab.PROFILES)
+        val restoredTab = try {
+            Tab.valueOf(savedInstanceState?.getString(STATE_TAB) ?: "PROFILES")
+        } catch (_: Exception) {
+            Tab.PROFILES
+        }
+        selectTab(restoredTab)
         maybeAutoCheckUpdate()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_TAB, currentTab.name)
+        outState.putString(STATE_FOLDER, openFolderKey)
+        outState.putString(STATE_LOG_FILTER, logFilter.name)
+        outState.putString(STATE_SEARCH, searchInput.text.toString())
+        outState.putString(
+            STATE_SERVICE_SEARCH, serviceSearchInput.text.toString(),
+        )
+    }
+
+    private fun isAlive(): Boolean = !isFinishing && !isDestroyed
+
+    private fun showLicenses() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.licenses_title)
+            .setMessage(R.string.licenses_summary)
+            .setPositiveButton("OK", null)
+            .show()
     }
 
     override fun onResume() {
@@ -176,6 +213,12 @@ class MainActivity : Activity() {
             tab == Tab.SERVICES)
         styleTab(R.id.tab_debug_pill, R.id.tab_debug_icon, R.id.tab_debug_label,
             tab == Tab.DEBUG)
+        // Keadaan terpilih untuk TalkBack (audit S11).
+        findViewById<View>(R.id.tab_profiles).isSelected =
+            tab == Tab.PROFILES
+        findViewById<View>(R.id.tab_services).isSelected =
+            tab == Tab.SERVICES
+        findViewById<View>(R.id.tab_debug).isSelected = tab == Tab.DEBUG
         if (tab == Tab.DEBUG) refreshDebug()
     }
 
@@ -194,7 +237,7 @@ class MainActivity : Activity() {
     private fun refresh() {
         profiles = store.list()
         findViewById<TextView>(R.id.slot_chip_text).text =
-            "${profiles.size}/${ProfileStore.MAX_SLOTS} slot terpakai"
+            "${profiles.size}/${ProfileStore.MAX_SLOTS} profil"
         applyFilter()
     }
 
@@ -313,85 +356,21 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.profile_scroll).scrollTo(0, 0)
     }
 
-    /** Urutan akun di folder/hasil pencarian: terbaru, nama, slot. */
+    // Logika folder murni di PureLogic (ter-unit-test, audit S9);
+    // di sini hanya delegasi supaya pemanggil tidak berubah.
     private fun sortedAccounts(accounts: List<Profile>): List<Profile> =
-        accounts.sortedWith(
-            compareByDescending<Profile> { it.lastOpenedAt }
-                .thenBy { it.name.lowercase() }
-                .thenBy { it.slot },
-        )
+        PureLogic.sortedAccounts(accounts)
 
-    /**
-     * Kelompokkan profil jadi folder: layanan bawaan per serviceKey,
-     * situs custom (dan serviceKey tak dikenal) per host/domain
-     * supaya custom berbeda tidak tercampur. www. dan tanpa www.
-     * dianggap domain yang sama.
-     */
     private fun foldersOf(all: List<Profile>): List<ServiceFolder> =
-        all.groupBy { folderKeyOf(it) }.map { (key, accounts) ->
-            val first = accounts.first()
-            val builtin = Services.byKey(first.serviceKey)
-                ?.takeIf { it.key != Services.CUSTOM_KEY }
-            val host = hostOf(first.url)
-            ServiceFolder(
-                key = key,
-                category = builtin?.category ?: ServiceCategory.CUSTOM,
-                service = builtin ?: Services.CUSTOM,
-                displayName = builtin?.name ?: customDisplayName(host),
-                domain = builtin?.let { domainOf(it.url) }
-                    ?: host.ifBlank { getString(R.string.category_custom) },
-                accounts = sortedAccounts(accounts),
-            )
-        }
+        PureLogic.foldersOf(all, getString(R.string.category_custom))
 
-    private fun folderKeyOf(profile: Profile): String {
-        val builtin = Services.byKey(profile.serviceKey)
-            ?.takeIf { it.key != Services.CUSTOM_KEY }
-        return if (builtin != null) {
-            "svc:${builtin.key}"
-        } else {
-            "custom:${hostOf(profile.url)}"
-        }
-    }
+    private fun folderKeyOf(profile: Profile): String =
+        PureLogic.folderKeyOf(profile)
 
-    private fun folderDisplayNameOf(profile: Profile): String {
-        val builtin = Services.byKey(profile.serviceKey)
-            ?.takeIf { it.key != Services.CUSTOM_KEY }
-        return builtin?.name ?: customDisplayName(hostOf(profile.url))
-    }
+    private fun folderDisplayNameOf(profile: Profile): String =
+        PureLogic.folderDisplayNameOf(profile)
 
-    private fun hostOf(url: String): String =
-        try {
-            Uri.parse(url).host?.lowercase()?.removePrefix("www.") ?: ""
-        } catch (_: Exception) {
-            ""
-        }
-
-    /**
-     * Nama folder custom dari domain: label utama domain, mis.
-     * "mail.example.co.id" -> "Example", "my-site.com" -> "My Site".
-     * Domain persisnya tetap tampil sebagai subjudul kartu/header.
-     */
-    private fun customDisplayName(host: String): String {
-        if (host.isBlank()) return Services.CUSTOM.name
-        val labels = host.split('.').filter { it.isNotBlank() }
-        if (labels.isEmpty()) return Services.CUSTOM.name
-        val secondLevel = setOf("co", "com", "net", "org", "ac", "go", "sch", "or")
-        val main = when {
-            labels.size >= 3 &&
-                labels[labels.size - 1].length == 2 &&
-                labels[labels.size - 2] in secondLevel ->
-                labels[labels.size - 3]
-            labels.size >= 2 -> labels[labels.size - 2]
-            else -> labels[0]
-        }
-        return main.replace('-', ' ').replace('_', ' ')
-            .split(' ').filter { it.isNotBlank() }
-            .joinToString(" ") { word ->
-                word.replaceFirstChar { it.uppercase() }
-            }
-            .ifBlank { Services.CUSTOM.name }
-    }
+    private fun hostOf(url: String): String = PureLogic.hostOf(url)
 
     /** Ikon cache custom pertama yang punya di folder ini, atau null. */
     private fun customIconForFolder(folder: ServiceFolder): Bitmap? {
@@ -561,7 +540,8 @@ class MainActivity : Activity() {
         card.findViewById<TextView>(R.id.folder_count).text =
             "${folder.accounts.size} akun"
         card.contentDescription =
-            "Buka folder ${folder.displayName}, ${folder.accounts.size} akun"
+            "Buka folder ${folder.displayName}, " +
+                "${folder.accounts.size} akun, ${folder.domain}"
         card.setOnClickListener { openFolder(folder.key) }
         return card
     }
@@ -635,8 +615,16 @@ class MainActivity : Activity() {
             domainOf(profile.url)
         card.findViewById<TextView>(R.id.grid_profile_slot).text =
             "Slot ${profile.slot}"
-        card.findViewById<ImageButton>(R.id.grid_profile_menu)
-            .setOnClickListener { showProfileMenu(profile) }
+        // Deskripsi kartu utuh + menu menyebut nama profil (S11).
+        card.contentDescription =
+            "Buka profil ${profile.name}, " +
+                "${folderDisplayNameOf(profile)}, " +
+                "${domainOf(profile.url)}, slot ${profile.slot}. " +
+                "Tekan lama untuk menu."
+        card.findViewById<ImageButton>(R.id.grid_profile_menu).apply {
+            contentDescription = "Menu profil ${profile.name}"
+            setOnClickListener { showProfileMenu(profile) }
+        }
         card.setOnClickListener { openProfile(profile) }
         card.setOnLongClickListener {
             showProfileMenu(profile)
@@ -707,24 +695,36 @@ class MainActivity : Activity() {
         val dialog = AlertDialog.Builder(this).setView(view).create()
         view.findViewById<View>(R.id.add_cancel)
             .setOnClickListener { dialog.dismiss() }
+        val errorView = view.findViewById<TextView>(R.id.add_error)
         view.findViewById<View>(R.id.add_create).setOnClickListener {
-            dialog.dismiss()
-            val name = nameInput.text.toString().trim()
-            val url = normalizeUrl(urlInput.text.toString())
-            val profile = store.add(service.key, name, url)
+            // Validasi SEBELUM dialog ditutup (audit S14): nama/URL
+            // invalid menampilkan error inline dan isian tidak
+            // hilang; tidak ada yang tersimpan.
+            val input = PureLogic.validateProfileInput(
+                nameInput.text.toString(),
+                urlInput.text.toString(),
+            )
+            if (input is PureLogic.ProfileInput.Invalid) {
+                errorView.text = input.message
+                errorView.visibility = View.VISIBLE
+                return@setOnClickListener
+            }
+            val valid = input as PureLogic.ProfileInput.Valid
+            val profile = store.add(service.key, valid.name, valid.url)
             if (profile == null) {
                 AppLog.log(
                     this, AppLog.Category.PROFIL,
                     "Buat profil ${service.name} ditolak: slot penuh " +
                         "(${ProfileStore.MAX_SLOTS}/${ProfileStore.MAX_SLOTS})",
                 )
-                Toast.makeText(
-                    this,
-                    "Slot penuh: maksimal ${ProfileStore.MAX_SLOTS} profil. " +
-                        "Hapus satu profil dulu.",
-                    Toast.LENGTH_LONG,
-                ).show()
+                // Dialog tetap terbuka: isian user tidak hilang.
+                errorView.text =
+                    "Profil penuh: maksimal ${ProfileStore.MAX_SLOTS} " +
+                        "profil. Hapus satu profil dulu, lalu ketuk " +
+                        "Buat lagi."
+                errorView.visibility = View.VISIBLE
             } else {
+                dialog.dismiss()
                 AppLog.log(
                     this, AppLog.Category.PROFIL,
                     "Profil dibuat: ${profile.name} (${service.name}) " +
@@ -743,22 +743,15 @@ class MainActivity : Activity() {
                 // background; kartu diperbarui sesudah ikon siap.
                 // Gagal ambil ikon tidak menggagalkan profil.
                 if (service.key == Services.CUSTOM_KEY) {
-                    CustomIcons.fetchAsync(this, profile) { refresh() }
+                    CustomIcons.fetchAsync(this, profile) { if (isAlive()) refresh() }
                 }
             }
         }
         dialog.show()
     }
 
-    private fun normalizeUrl(raw: String): String {
-        val trimmed = raw.trim()
-        if (trimmed.isEmpty()) return "https://"
-        return if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
-            trimmed
-        } else {
-            "https://$trimmed"
-        }
-    }
+    private fun normalizeUrl(raw: String): String =
+        PureLogic.normalizeUrl(raw)
 
     /** Menu bawah profil (tekan lama / tombol titik tiga di kartu). */
     private fun showProfileMenu(profile: Profile) {
@@ -865,16 +858,22 @@ class MainActivity : Activity() {
         val dialog = AlertDialog.Builder(this).setView(view).create()
         view.findViewById<View>(R.id.edit_cancel)
             .setOnClickListener { dialog.dismiss() }
+        val editError = view.findViewById<TextView>(R.id.edit_error)
         view.findViewById<View>(R.id.edit_save).setOnClickListener {
-            val name = nameInput.text.toString().trim()
-            if (name.isEmpty()) {
-                Toast.makeText(
-                    this, "Nama profil tidak boleh kosong.", Toast.LENGTH_SHORT,
-                ).show()
+            // Validasi nama + URL sebelum dialog ditutup (audit
+            // S14): error inline, tidak ada yang tersimpan.
+            val input = PureLogic.validateProfileInput(
+                nameInput.text.toString(),
+                urlInput.text.toString(),
+            )
+            if (input is PureLogic.ProfileInput.Invalid) {
+                editError.text = input.message
+                editError.visibility = View.VISIBLE
                 return@setOnClickListener
             }
-            // Validasi URL sama seperti buat profil: normalizeUrl.
-            val url = normalizeUrl(urlInput.text.toString())
+            val valid = input as PureLogic.ProfileInput.Valid
+            val name = valid.name
+            val url = valid.url
             val urlChanged = url != profile.url
             val save = {
                 val updated = store.update(profile.id, name, url)
@@ -912,7 +911,7 @@ class MainActivity : Activity() {
                     ) {
                         CustomIcons.delete(this, updated.id)
                         refresh()
-                        CustomIcons.fetchAsync(this, updated) { refresh() }
+                        CustomIcons.fetchAsync(this, updated) { if (isAlive()) refresh() }
                     }
                 }
             }
@@ -1002,7 +1001,7 @@ class MainActivity : Activity() {
                 if (copy.serviceKey == Services.CUSTOM_KEY &&
                     !CustomIcons.copy(this, profile.id, copy.id)
                 ) {
-                    CustomIcons.fetchAsync(this, copy) { refresh() }
+                    CustomIcons.fetchAsync(this, copy) { if (isAlive()) refresh() }
                 }
                 refresh()
             }
@@ -1069,7 +1068,7 @@ class MainActivity : Activity() {
                             "GAGAL membersihkan data slot " +
                                 "${profile.slot}. Data lama mungkin " +
                                 "masih ada; coba hapus lagi. Rincian " +
-                                "di tab Debug."
+                                "di tab Info & Log."
                     },
                     Toast.LENGTH_LONG,
                 ).show()
@@ -1119,6 +1118,13 @@ class MainActivity : Activity() {
             "com.arbdevai.webclone.WebSlot${profile.slot}Activity",
         )
         val intent = Intent().setComponent(component).apply {
+            // Satu sesi profil hidup (audit T4): slot yang sama yang
+            // sudah terbuka dibawa ke depan (onNewIntent, sesi yang
+            // sama dipakai lagi), bukan ditumpuk sesi kedua.
+            addFlags(
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
             putExtra(WebViewActivity.EXTRA_PROFILE_ID, profile.id)
             putExtra(WebViewActivity.EXTRA_PROFILE_NAME, profile.name)
             putExtra(WebViewActivity.EXTRA_URL, profile.url)
@@ -1193,7 +1199,7 @@ class MainActivity : Activity() {
                             "GAGAL membersihkan data slot $slot. " +
                                 "Slot ditandai belum bersih dan akan " +
                                 "dibersihkan sebelum dipakai lagi. " +
-                                "Rincian di tab Debug."
+                                "Rincian di tab Info & Log."
                     },
                     Toast.LENGTH_LONG,
                 ).show()
@@ -1316,6 +1322,8 @@ class MainActivity : Activity() {
                     service.name
                 cell.findViewById<TextView>(R.id.grid_service_domain).text =
                     domainOf(service.url)
+                cell.contentDescription =
+                    "Buat profil ${service.name}, ${domainOf(service.url)}"
                 cell.setOnClickListener { showAddDialog(service) }
                 layout.addView(cell)
             }
@@ -1374,6 +1382,7 @@ class MainActivity : Activity() {
     private fun styleFilterChip(chipId: Int, active: Boolean) {
         // Chip = grup ikon+label terpusat; warnai kedua anaknya.
         val chip = findViewById<LinearLayout>(chipId)
+        chip.isSelected = active
         chip.background = getDrawable(
             if (active) R.drawable.bg_chip_active else R.drawable.bg_chip,
         )
@@ -1477,6 +1486,7 @@ class MainActivity : Activity() {
         refreshUpdateCard()
         UpdateManager.checkAsync(this) { result ->
             updateChecking = false
+            if (!isAlive()) return@checkAsync
             when (result) {
                 is UpdateManager.CheckResult.UpToDate -> {
                     updateStatusOverride = null
@@ -1572,6 +1582,7 @@ class MainActivity : Activity() {
             },
             onDone = { _ ->
                 updateHandle = null
+                if (!isAlive()) return@downloadAsync
                 progressContainer.visibility = View.GONE
                 findViewById<View>(R.id.update_cancel).visibility =
                     View.GONE
@@ -1600,6 +1611,7 @@ class MainActivity : Activity() {
             },
             onError = { message ->
                 updateHandle = null
+                if (!isAlive()) return@downloadAsync
                 progressContainer.visibility = View.GONE
                 findViewById<View>(R.id.update_cancel).visibility =
                     View.GONE
@@ -1718,12 +1730,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun domainOf(url: String): String =
-        try {
-            Uri.parse(url).host ?: url
-        } catch (_: Exception) {
-            url
-        }
+    private fun domainOf(url: String): String = PureLogic.domainOf(url)
 
     private inner class ServiceAdapter(items: List<Service>) :
         ArrayAdapter<Service>(this, 0, items) {
@@ -1739,6 +1746,8 @@ class MainActivity : Activity() {
             )
             view.findViewById<TextView>(R.id.service_name).text = service.name
             view.findViewById<TextView>(R.id.service_domain).text = domainOf(service.url)
+            view.contentDescription =
+                "Buat profil ${service.name}, ${domainOf(service.url)}"
             return view
         }
     }
@@ -1770,5 +1779,13 @@ class MainActivity : Activity() {
             view.findViewById<TextView>(R.id.log_message).text = entry.message
             return view
         }
+    }
+
+    companion object {
+        private const val STATE_TAB = "main_tab"
+        private const val STATE_FOLDER = "main_folder"
+        private const val STATE_LOG_FILTER = "main_log_filter"
+        private const val STATE_SEARCH = "main_search"
+        private const val STATE_SERVICE_SEARCH = "main_service_search"
     }
 }

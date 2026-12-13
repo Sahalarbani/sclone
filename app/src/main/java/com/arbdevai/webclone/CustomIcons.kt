@@ -560,69 +560,11 @@ object CustomIcons {
         return null
     }
 
-    private fun isPublicAddress(bytes: ByteArray): Boolean {
-        return when (bytes.size) {
-            4 -> isPublicIpv4(bytes)
-            16 -> isPublicIpv6(bytes)
-            else -> false
-        }
-    }
+    // Logika IP murni di PureLogic supaya ter-unit-test (audit S9);
+    // perilaku persis sama dengan implementasi sebelumnya di sini.
+    private fun isPublicAddress(bytes: ByteArray): Boolean =
+        PureLogic.isPublicAddress(bytes)
 
-    private fun isPublicIpv4(b: ByteArray): Boolean {
-        val a = b[0].toInt() and 0xFF
-        val c = b[1].toInt() and 0xFF
-        return when {
-            a == 0 -> false // 0.0.0.0/8 "this host"
-            a == 10 -> false // privat
-            a == 100 && c in 64..127 -> false // CGNAT 100.64/10
-            a == 127 -> false // loopback
-            a == 169 && c == 254 -> false // link-local
-            a == 172 && c in 16..31 -> false // privat
-            a == 192 && c == 0 -> false // blok khusus 192.0.0.0/16
-            a == 192 && c == 88 -> false // 6to4 relay anycast lama
-            a == 192 && c == 168 -> false // privat LAN
-            a == 198 && c in 18..19 -> false // benchmark 198.18/15
-            a == 198 && c == 51 -> false // blok dokumentasi 198.51.0.0/16
-            a == 203 && c == 0 -> false // blok dokumentasi 203.0.0.0/16
-            a >= 224 -> false // multicast + reserved + broadcast
-            else -> true
-        }
-    }
-
-    private fun isPublicIpv6(b: ByteArray): Boolean {
-        val first = b[0].toInt() and 0xFF
-        val second = b[1].toInt() and 0xFF
-        // :: (unspecified) dan ::1 (loopback)
-        if (b.all { it.toInt() == 0 }) return false
-        if (b.dropLast(1).all { it.toInt() == 0 } &&
-            b[15].toInt() == 1
-        ) {
-            return false
-        }
-        // IPv4-mapped ::ffff:a.b.c.d: nilai alamat IPv4-nya.
-        if (b.take(10).all { it.toInt() == 0 } &&
-            (b[10].toInt() and 0xFF) == 0xFF &&
-            (b[11].toInt() and 0xFF) == 0xFF
-        ) {
-            return isPublicIpv4(b.copyOfRange(12, 16))
-        }
-        return when {
-            first == 0xFE && (second and 0xC0) == 0x80 -> false // fe80::/10 link-local
-            (first and 0xFE) == 0xFC -> false // fc00::/7 unique-local
-            first == 0xFF -> false // multicast
-            first == 0x20 && second == 0x01 &&
-                (b[2].toInt() and 0xFF) == 0x0D &&
-                (b[3].toInt() and 0xFF) == 0xB8 -> false // dokumentasi
-            first == 0x01 && second == 0x00 -> false // 100::/64 discard
-            else -> true
-        }
-    }
-
-    private fun isRelatedHost(a: String?, b: String?): Boolean {
-        if (a.isNullOrBlank() || b.isNullOrBlank()) return false
-        val left = a.removePrefix("www.")
-        val right = b.removePrefix("www.")
-        return left == right ||
-            left.endsWith(".$right") || right.endsWith(".$left")
-    }
+    private fun isRelatedHost(a: String?, b: String?): Boolean =
+        PureLogic.isRelatedHost(a, b)
 }

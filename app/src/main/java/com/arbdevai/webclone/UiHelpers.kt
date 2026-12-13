@@ -38,7 +38,12 @@ object ServiceTile {
             applySymbol(tile, icon, service, cornerDp)
             icon.setImageResource(service?.iconRes ?: R.drawable.ic_language)
         }
-        icon.contentDescription = service?.name
+        // Ikon tile dekoratif (audit S11): nama layanan/profil
+        // selalu tampil sebagai teks di sebelahnya, jadi TalkBack
+        // tidak perlu membacakan ikon ini lagi.
+        icon.contentDescription = null
+        icon.importantForAccessibility =
+            View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
     /**
@@ -55,7 +60,9 @@ object ServiceTile {
         if (customIcon != null) {
             applyFullBleed(tile, icon, cornerDp)
             icon.setImageBitmap(customIcon)
-            icon.contentDescription = service?.name
+            icon.contentDescription = null
+            icon.importantForAccessibility =
+                View.IMPORTANT_FOR_ACCESSIBILITY_NO
         } else {
             apply(tile, icon, service, cornerDp)
         }
@@ -141,7 +148,7 @@ object IconDialogs {
         title: String,
         subtitle: String? = null,
         items: List<MenuItem>,
-    ) {
+    ): AlertDialog {
         val view = LayoutInflater.from(context).inflate(R.layout.dialog_menu, null)
         view.findViewById<TextView>(R.id.menu_title).text = title
         val subtitleView = view.findViewById<TextView>(R.id.menu_subtitle)
@@ -166,6 +173,7 @@ object IconDialogs {
                 icon.setColorFilter(danger)
                 label.setTextColor(danger)
             }
+            row.contentDescription = item.label
             row.setOnClickListener {
                 dialog.dismiss()
                 item.action()
@@ -183,6 +191,7 @@ object IconDialogs {
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             )
         }
+        return dialog
     }
 
     /**
@@ -200,7 +209,7 @@ object IconDialogs {
         destructive: Boolean = false,
         onCancel: (() -> Unit)? = null,
         onPositive: () -> Unit,
-    ) {
+    ): AlertDialog {
         val view = LayoutInflater.from(context).inflate(R.layout.dialog_confirm, null)
         val icon = view.findViewById<ImageView>(R.id.confirm_icon)
         icon.setImageResource(iconRes)
@@ -233,6 +242,11 @@ object IconDialogs {
         dialog.setOnCancelListener {
             if (!decided) onCancel?.invoke()
         }
+        // Tombol kustom: deskripsi aksesibilitas eksplisit.
+        view.findViewById<View>(R.id.confirm_cancel).contentDescription =
+            context.getString(R.string.cancel)
+        positive.contentDescription = positiveLabel
         dialog.show()
+        return dialog
     }
 }

@@ -46,20 +46,21 @@ android {
         create("gecko") {
             dimension = "engine"
             applicationIdSuffix = ".gecko"
-            // 0.5.4-gecko: perbaikan prioritas audit v0.5.3 —
-            // backup sesi dimatikan (allowBackup=false + aturan
-            // ekstraksi), hapus data slot ditunggu + slot dikunci
-            // selama pembersihan, guard versi release anti-timpa
-            // asset, origin pada popup/izin/auth + password
-            // dimasking, ikon custom menolak host privat/redirect
-            // privat/downgrade HTTPS, cek update gagal tidak
-            // mengunci 24 jam + batas ukuran unduhan.
-            // Batasan crash v0.5.0 tetap: R8/shrink mati dan native
-            // lib diekstrak (perilaku v0.5.1 yang terbukti jalan di
-            // HP user). In-app update + signing release tetap, jadi
-            // update dari v0.5.3 bisa menimpa tanpa uninstall.
-            versionCode = 11
-            versionName = "0.5.4"
+            // 0.5.5-gecko: sisa audit v0.5.3 (batch disetujui user
+            // 2026-12-14) — satu sesi profil hidup (back stack
+            // dibatasi, sesi lama ditutup, login container tetap),
+            // rotasi/rekreasi tidak memutus sesi + callback tertunda
+            // diselesaikan, indikator loading runtime pertama,
+            // cookie pihak ketiga diisolasi (dFPI) + indikator
+            // http tidak aman, batas download/upload + bersih cache
+            // upload, crash log ber-stack-trace teredaksi, aksesibi-
+            // litas + bahasa UI pengguna, validasi dialog profil,
+            // unit test + lint di CI, README/lisensi, CI dipin SHA
+            // + job publish terpisah. Engine/toolchain/R8/
+            // extractNativeLibs SENGAJA tidak disentuh (proyek
+            // terpisah). Signing sama: update dari v0.5.4 mulus.
+            versionCode = 12
+            versionName = "0.5.5"
             versionNameSuffix = "-gecko"
             // GeckoView arm64 saja supaya APK tidak meledak oleh ABI lain.
             // Konsekuensi: varian ini tidak jalan di HP 32-bit.
@@ -110,6 +111,17 @@ android {
         jvmTarget = "17"
     }
 
+    // Lint jalan di CI (audit S9). checkDependencies=false: temuan
+    // di dalam AAR GeckoView/AndroidX bukan milik repo ini dan tidak
+    // bisa diperbaiki di sini; yang dijaga adalah kode + resource
+    // sendiri. abortOnError tetap true supaya temuan error baru di
+    // kode sendiri menggagalkan CI, bukan menumpuk diam-diam.
+    lint {
+        checkDependencies = false
+        abortOnError = true
+        warningsAsErrors = false
+    }
+
     packaging {
         jniLibs {
             // useLegacyPackaging=true: kembali ke perilaku v0.4.0,
@@ -134,4 +146,6 @@ dependencies {
     "geckoImplementation"(
         "org.mozilla.geckoview:geckoview-arm64-v8a:128.0.20240704121409"
     )
+    // Unit test logika murni (PureLogic) di JVM, jalan di CI.
+    testImplementation("junit:junit:4.13.2")
 }

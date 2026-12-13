@@ -29,6 +29,9 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
+import java.lang.ref.WeakReference
 import java.net.URLDecoder
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
@@ -50,8 +53,19 @@ import org.mozilla.geckoview.WebResponse
  * dengan contextId yang sama, jadi session login tetap di slot ini.
  *
  * UI Bagian 2: top bar modern yang sama dengan flavor webview (tile
- * layanan, nama profil, badge slot/contextId, host, menu berikon),
- * halaman error berikon, log AppLog.
+ * layanan, nama profil, badge slot, host + indikator skema aman/
+ * tidak aman, menu berikon), halaman error berikon, log AppLog.
+ *
+ * Kebijakan sesi 0.5.5 (audit T4/T5): SATU sesi profil hidup dalam
+ * satu waktu. MainActivity singleTask + activity slot singleTop +
+ * flag CLEAR_TOP/SINGLE_TOP saat membuka profil + penutup instance
+ * lama di sini memastikan slot yang sama tidak terbuka dua kali dan
+ * membuka profil lain menutup sesi lama (login tetap tersimpan di
+ * container contextId slot itu, tidak hilang). Back dari profil
+ * kembali ke daftar; rotasi/resize tidak me-recreate activity
+ * (configChanges di manifest) sehingga sesi/popup/prompt tidak
+ * putus; callback tertunda selalu diselesaikan (ditolak) saat
+ * ditimpa permintaan baru atau activity dihancurkan.
  *
  * WebAuthn/passkey memakai jalur bawaan GeckoView (GMS FIDO2) apa
  * adanya — statusnya "siap dites" di HP, bukan janji pasti jalan.
@@ -64,6 +78,12 @@ open class WebViewActivity : Activity() {
     private lateinit var errorText: TextView
     private lateinit var titleView: TextView
     private lateinit var hostView: TextView
+    private lateinit var schemeIcon: ImageView
+    private lateinit var loadingContainer: View
+    private lateinit var loadingText: TextView
+    // Dialog prompt/izin yang sedang tampil; ditutup saat destroy
+    // supaya tidak menunjuk activity mati (BadTokenException).
+    private val activeDialogs = mutableListOf<AlertDialog>()
     private var lastLoggedNav: String? = null
 
     private var session: GeckoSession? = null
@@ -113,8 +133,16 @@ open class WebViewActivity : Activity() {
         errorText = findViewById(R.id.error_text)
         titleView = findViewById(R.id.web_title)
         hostView = findViewById(R.id.web_host)
-        // Indikator tes isolasi: badge menampilkan slot + contextId,
-        // logcat menampilkan proses + contextId sesi Gecko slot ini.
+        schemeIcon = findViewById(R.id.web_scheme_icon)
+        loadingContainer = findViewById(R.id.loading_container)
+        loadingText = findViewById(R.id.loading_text)
+        // Satu sesi profil hidup: instance profil lain yang masih
+        // hidup (mis. split-screen) ditutup dulu; loginnya tetap di
+        // container slot itu. Slot yang sama tidak pernah dua sesi.
+        liveInstance?.get()?.takeIf { it !== this }?.closeForNewProfile()
+        liveInstance = WeakReference(this)
+        // Badge cukup nomor slot (bahasa pengguna, audit S12);
+        // contextId tetap tercatat di log untuk verifikasi isolasi.
         val service = Services.byKey(
             intent.getStringExtra(EXTRA_SERVICE_KEY) ?: ""
         ) ?: Services.ALL.firstOrNull {
@@ -135,9 +163,13 @@ open class WebViewActivity : Activity() {
             cornerDp = 14f,
         )
         titleView.text = profileName
-        findViewById<TextView>(R.id.web_badge).text =
-            "Slot $slot • contextId ${SlotData.contextIdFor(slot)}"
-        hostView.text = AppLog.hostOnly(homeUrl)
+        findViewById<TextView>(R.id.web_badge).text = "Slot $slot"
+        findViewById<ImageButton>(R.id.web_menu).contentDescription =
+            "Menu profil $profileName"
+        updateHostBar(homeUrl)
+        // Dokumen upload lama tidak boleh tertinggal di cache
+        // (audit S7): bersihkan yang berumur > 1 jam di background.
+        Thread { cleanupUploadCache() }.start()
         Log.i(
             "ScloneSlot",
             "gecko slot=$slot process=${AppLog.processName()} " +
@@ -176,11 +208,46 @@ open class WebViewActivity : Activity() {
                 return@setOnClickListener
             }
             errorContainer.visibility = View.GONE
-            session?.loadUri(currentUrl ?: homeUrl)
+            val current = session
+            if (current == null) {
+                // Sesi gagal dibuka sebelumnya: buat instance baru.
+                openSession()
+            } else {
+                current.loadUri(currentUrl ?: homeUrl)
+            }
         }
 
         restoredState = savedInstanceState
             ?.getParcelable<GeckoSession.SessionState>(STATE_SESSION)
+        // Rekreasi tanpa session state (mis. proses mati): halaman
+        // terakhir dimuat lagi, bukan selalu URL awal profil.
+        savedInstanceState?.getString(STATE_URL)?.let { savedUrl ->
+            if (restoredState == null) homeUrl = savedUrl
+            currentUrl = savedUrl
+            updateHostBar(savedUrl)
+        }
+        // Kontinuitas verifikasi sesudah proses benar-benar mati
+        // (crash/dibunuh sistem/force-stop): tanpa state Gecko,
+        // pulihkan URL terakhir yang aman (tanpa query/token)
+        // bila masih dalam jendela 30 menit, supaya verifikasi
+        // bisa dilanjutkan/diulang dari halaman yang benar, bukan
+        // halaman awal kosong. Minimize/pindah aplikasi tidak
+        // sampai sini: sesi tidak ditutup, halaman yang sama
+        // langsung lanjut saat kembali.
+        if (savedInstanceState == null) {
+            SlotData.resumeUrl(this, slot)?.let { resume ->
+                if (resume != homeUrl) {
+                    AppLog.log(
+                        this, AppLog.Category.SLOT,
+                        "Profil slot $slot dipulihkan ke halaman " +
+                            "terakhir: ${AppLog.hostPath(resume)}",
+                    )
+                    homeUrl = resume
+                    currentUrl = resume
+                    updateHostBar(resume)
+                }
+            }
+        }
         // Daftarkan penutup sesi hidup: pembersihan slot dari layar
         // daftar menutup sesi + activity ini dulu supaya cookie tidak
         // ditulis ulang sesudah dibersihkan (audit T2).
@@ -224,19 +291,25 @@ open class WebViewActivity : Activity() {
             "Profil dibuka sesudah data lama benar-benar bersih."
         errorContainer.visibility = View.VISIBLE
         hostView.text = "Membersihkan data slot…"
-        SlotData.clearPendingAsync(this, slot) { outcome ->
+        // Runtime dingin dibuat sinkron di clearPendingAsync; tunda
+        // satu frame supaya overlay pembersihan sempat tergambar,
+        // bukan layar beku tanpa keterangan (audit T7).
+        val startClear = Runnable {
+            SlotData.clearPendingAsync(this, slot) { outcome ->
             if (isFinishing || isDestroyed) return@clearPendingAsync
             when (outcome) {
                 SlotData.ClearOutcome.CLEARED -> {
                     awaitingClear = false
                     progressBar.visibility = View.GONE
                     errorContainer.visibility = View.GONE
-                    hostView.text = AppLog.hostOnly(homeUrl)
+                    hideRuntimeLoading()
+                    updateHostBar(homeUrl)
                     openSession()
                 }
                 else -> {
                     awaitingClear = false
                     clearFailed = true
+                    hideRuntimeLoading()
                     progressBar.visibility = View.GONE
                     errorText.text = "Gagal membersihkan data lama " +
                         "slot $slot. Profil tidak dibuka supaya data " +
@@ -250,17 +323,76 @@ open class WebViewActivity : Activity() {
                     )
                 }
             }
+            }
+        }
+        if (GeckoRuntimeHolder.peek() == null) {
+            showRuntimeLoading()
+            loadingContainer.post(startClear)
+        } else {
+            startClear.run()
         }
     }
 
+    /**
+     * Buka sesi slot ini. Runtime pertama dibuat sinkron dan memuat
+     * libxul besar (audit T7): tampilkan indikator loading khusus
+     * dan tunda pembuatan satu frame supaya indikator sempat
+     * tergambar, bukan layar beku tanpa keterangan. Pembuatan di
+     * thread background tidak aman untuk GeckoRuntime.create di
+     * API ini, jadi batasnya: UI tetap berhenti selama pembuatan,
+     * tetapi user melihat keterangan + spinner; durasinya dicatat
+     * di log (GeckoRuntimeHolder) untuk diukur di HP.
+     */
     private fun openSession() {
         if (session != null || isFinishing || isDestroyed) return
-        val runtime = GeckoRuntimeHolder.getOrCreate(this)
+        if (GeckoRuntimeHolder.peek() == null) {
+            showRuntimeLoading()
+            loadingContainer.post {
+                if (!isFinishing && !isDestroyed) doOpenSession()
+            }
+        } else {
+            doOpenSession()
+        }
+    }
+
+    private fun doOpenSession() {
+        if (session != null || isFinishing || isDestroyed) return
+        // Instance BARU per pembukaan profil; sesi lama yang sudah
+        // ditutup (back, hapus data slot, profil lain dibuka)
+        // tidak pernah di-open ulang (guard lifecycle, crash
+        // 2026-12-14). Kegagalan open tampil sebagai overlay
+        // error, bukan crash proses.
         val geckoSession = GeckoSession(sessionSettings())
-        attachDelegates(geckoSession, isPopup = false)
-        geckoSession.open(runtime)
-        session = geckoSession
-        geckoView.setSession(geckoSession)
+        try {
+            val runtime = GeckoRuntimeHolder.getOrCreate(this)
+            attachDelegates(geckoSession, isPopup = false)
+            if (!PureLogic.canHandToGecko(geckoSession.isOpen)) {
+                throw IllegalStateException("sesi sudah terbuka")
+            }
+            geckoSession.open(runtime)
+            session = geckoSession
+            geckoView.setSession(geckoSession)
+            geckoSession.setActive(true)
+        } catch (e: Exception) {
+            AppLog.log(
+                this, AppLog.Category.ERROR,
+                "Sesi slot $slot gagal dibuka: " +
+                    e.javaClass.simpleName + ": " +
+                    PureLogic.redactSensitive(e.message?.take(200) ?: "-"),
+            )
+            try {
+                geckoSession.close()
+            } catch (_: Exception) {
+            }
+            session = null
+            hideRuntimeLoading()
+            errorText.text = "Mesin browser gagal menyiapkan " +
+                "profil ini. Ketuk Coba lagi, atau kembali dan " +
+                "buka lagi profilnya."
+            errorContainer.visibility = View.VISIBLE
+            return
+        }
+        hideRuntimeLoading()
         val restored = restoredState
         restoredState = null
         if (restored != null) {
@@ -270,17 +402,154 @@ open class WebViewActivity : Activity() {
         }
     }
 
+    private fun showRuntimeLoading() {
+        loadingText.text = "Menyiapkan mesin browser…\n" +
+            "Pertama kali sesudah aplikasi dibuka bisa beberapa detik."
+        loadingContainer.visibility = View.VISIBLE
+    }
+
+    private fun hideRuntimeLoading() {
+        if (::loadingContainer.isInitialized) {
+            loadingContainer.visibility = View.GONE
+        }
+    }
+
+    /** Tutup profil ini karena profil lain dibuka (satu sesi hidup). */
+    private fun closeForNewProfile() {
+        if (isFinishing || isDestroyed) return
+        AppLog.log(
+            this, AppLog.Category.SLOT,
+            "Sesi slot $slot ditutup karena profil lain dibuka " +
+                "(login tetap tersimpan di container slot ini)",
+        )
+        finish()
+    }
+
+    /**
+     * Top bar: host + indikator skema (audit S4). https = gembok,
+     * http = peringatan "tidak aman" (cleartext tetap diizinkan
+     * untuk profil router/LAN, tetapi tidak lagi diam-diam).
+     */
+    private fun updateHostBar(url: String?) {
+        val host = AppLog.hostOnly(url)
+        val scheme = try {
+            Uri.parse(url ?: "").scheme?.lowercase()
+        } catch (_: Exception) {
+            null
+        }
+        when (scheme) {
+            "https" -> {
+                schemeIcon.setImageResource(R.drawable.ic_lock)
+                schemeIcon.setColorFilter(getColor(R.color.success))
+                schemeIcon.visibility = View.VISIBLE
+                hostView.text = host
+                hostView.contentDescription = "Koneksi aman ke $host"
+            }
+            "http" -> {
+                schemeIcon.setImageResource(R.drawable.ic_warning)
+                schemeIcon.setColorFilter(getColor(R.color.danger))
+                schemeIcon.visibility = View.VISIBLE
+                hostView.text = "$host • tidak aman"
+                hostView.contentDescription =
+                    "Koneksi tidak aman (http) ke $host"
+            }
+            else -> {
+                schemeIcon.visibility = View.GONE
+                hostView.text = host
+                hostView.contentDescription = host
+            }
+        }
+    }
+
+    private fun isAlive(): Boolean = !isFinishing && !isDestroyed
+
+    private fun trackDialog(dialog: AlertDialog) {
+        activeDialogs += dialog
+        dialog.setOnDismissListener { activeDialogs -= dialog }
+    }
+
+    // Penyelesaian callback tertunda dengan penolakan. Dipakai saat
+    // permintaan baru menimpa yang lama dan saat activity dihancurkan
+    // (audit S6/T5): tidak ada GeckoResult/callback yang hilang.
+    private fun resolvePendingFilePrompt() {
+        val prompt = pendingFilePrompt
+        val result = pendingFileResult
+        pendingFilePrompt = null
+        pendingFileResult = null
+        if (prompt != null && result != null) {
+            result.complete(prompt.dismiss())
+        }
+    }
+
+    private fun resolvePendingAndroidPerm() {
+        val callback = pendingAndroidPermCallback
+        pendingAndroidPermCallback = null
+        callback?.reject()
+    }
+
+    private fun resolvePendingMedia() {
+        val callback = pendingMediaCallback
+        pendingMediaCallback = null
+        pendingMediaVideo = null
+        pendingMediaAudio = null
+        callback?.reject()
+    }
+
+    private fun resolvePendingContentPerm() {
+        val result = pendingContentPermResult
+        pendingContentPermResult = null
+        result?.complete(
+            GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
+        )
+    }
+
     private fun sessionSettings(): GeckoSessionSettings =
         GeckoSessionSettings.Builder()
             .contextId(SlotData.contextIdFor(slot))
             .usePrivateMode(false)
             .userAgentMode(GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
             .allowJavascript(true)
+            // Media berhenti saat sesi tidak aktif (background /
+            // profil lain dibuka), audit temuan rendah 1.
+            .suspendMediaWhenInactive(true)
             .build()
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         lastSessionState?.let { outState.putParcelable(STATE_SESSION, it) }
+        currentUrl?.let { outState.putString(STATE_URL, it) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        session?.setActive(true)
+        popupSession?.setActive(true)
+    }
+
+    override fun onPause() {
+        // Minimize/pindah aplikasi untuk verifikasi TIDAK menutup
+        // sesi/popup (kontinuitas verifikasi): hanya nonaktifkan
+        // supaya media/timer halaman berhenti dan RAM/CPU Redmi 9C
+        // tidak terbebani sesi latar. Kembali ke Sclone melanjutkan
+        // halaman/verifikasi yang sama selama proses hidup.
+        session?.setActive(false)
+        popupSession?.setActive(false)
+        super.onPause()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // Slot yang sama dibuka lagi (singleTop + CLEAR_TOP): sesi
+        // yang hidup dipakai lagi, tidak dibuat sesi kedua untuk
+        // slot yang sama. Nama profil diperbarui bila berubah.
+        setIntent(intent)
+        profileName = intent.getStringExtra(EXTRA_PROFILE_NAME)
+            ?: profileName
+        titleView.text = profileName
+        AppLog.log(
+            this, AppLog.Category.SLOT,
+            "Profil slot $slot dibuka lagi, sesi yang hidup dipakai",
+        )
     }
 
     override fun onDestroy() {
@@ -293,10 +562,22 @@ open class WebViewActivity : Activity() {
         }
         unregisterLiveSession?.invoke()
         unregisterLiveSession = null
+        if (liveInstance?.get() === this) liveInstance = null
         dismissPopup()
-        pendingFileResult?.complete(pendingFilePrompt?.dismiss())
-        pendingFileResult = null
-        pendingFilePrompt = null
+        // Semua callback tertunda diselesaikan dengan penolakan
+        // (audit T5/S6): situs tidak menunggu selamanya dan tidak
+        // ada dialog yang menunjuk activity mati.
+        resolvePendingFilePrompt()
+        resolvePendingAndroidPerm()
+        resolvePendingMedia()
+        resolvePendingContentPerm()
+        for (dialog in activeDialogs.toList()) {
+            try {
+                dialog.dismiss()
+            } catch (_: Exception) {
+            }
+        }
+        activeDialogs.clear()
         try {
             geckoView.releaseSession()
         } catch (e: Exception) {
@@ -381,10 +662,35 @@ open class WebViewActivity : Activity() {
             Toast.makeText(this, "Tidak ada halaman web untuk dibuka", Toast.LENGTH_SHORT).show()
             return
         }
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-        } catch (e: Exception) {
-            Toast.makeText(this, "Tidak ada browser untuk membuka link", Toast.LENGTH_SHORT).show()
+        val open = {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            } catch (e: Exception) {
+                Toast.makeText(
+                    this, "Tidak ada browser untuk membuka link",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+        // URL penuh termasuk query terkirim ke browser luar; query
+        // bisa memuat token, jadi minta konfirmasi dulu (audit
+        // temuan rendah 8). Salin URL tetap selalu tanpa query.
+        if (url.contains('?')) {
+            trackDialog(
+                IconDialogs.showConfirm(
+                    context = this,
+                    iconRes = R.drawable.ic_warning,
+                    title = "Buka di browser luar?",
+                    message = "Alamat lengkap halaman ini, termasuk " +
+                        "bagian sesudah tanda tanya yang bisa memuat " +
+                        "token, akan dikirim ke browser luar dan " +
+                        "keluar dari isolasi profil ini.",
+                    positiveLabel = "Tetap buka",
+                    positiveIconRes = R.drawable.ic_open_in_browser,
+                ) { open() }
+            )
+        } else {
+            open()
         }
     }
 
@@ -416,8 +722,15 @@ open class WebViewActivity : Activity() {
                             this@WebViewActivity, AppLog.Category.NAV,
                             "Navigasi slot $slot: $hostPath",
                         )
+                        // URL pemulihan aman (tanpa query/token)
+                        // untuk kontinuitas verifikasi bila proses
+                        // mati; hanya saat halaman benar-benar
+                        // berpindah, bukan tiap callback.
+                        SlotData.saveResumeUrl(
+                            this@WebViewActivity, slot, url,
+                        )
                     }
-                    runOnUiThread { hostView.text = AppLog.hostOnly(url) }
+                    runOnUiThread { if (isAlive()) updateHostBar(url) }
                 }
             }
 
@@ -456,7 +769,29 @@ open class WebViewActivity : Activity() {
                     ).show()
                     return null
                 }
-                return GeckoResult.fromValue(openPopupSession())
+                if (!isAlive()) return null
+                // Exception di sini menjadi GeckoResult
+                // UncaughtException yang membunuh proses (crash
+                // 2026-12-14 02:07/02:35): tangkap, catat, dan
+                // gagalkan popup dengan aman (window.open -> null).
+                return try {
+                    val popup = openPopupSession()
+                    if (popup == null) {
+                        null
+                    } else {
+                        GeckoResult.fromValue(popup)
+                    }
+                } catch (e: Exception) {
+                    AppLog.log(
+                        this@WebViewActivity, AppLog.Category.ERROR,
+                        "Popup slot $slot gagal dibuat: " +
+                            e.javaClass.simpleName + ": " +
+                            PureLogic.redactSensitive(
+                                e.message?.take(200) ?: "-"
+                            ),
+                    )
+                    null
+                }
             }
 
             override fun onLoadError(
@@ -572,7 +907,9 @@ open class WebViewActivity : Activity() {
                     "intent:// dialihkan ke fallback slot $slot: " +
                         AppLog.hostPath(fallback),
                 )
-                session.loadUri(fallback)
+                if (session.isOpen && isAlive()) {
+                    session.loadUri(fallback)
+                }
                 return GeckoResult.deny()
             }
         }
@@ -654,17 +991,48 @@ open class WebViewActivity : Activity() {
 
     // ---------------------------------------------------------------
     // Popup OAuth: sesi kedua, contextId sama, dialog layar penuh
+    //
+    // AKAR CRASH 2026-12-14 02:07 & 02:35 (v0.5.4, dua kali):
+    // GeckoResult$UncaughtException: AssertionError "Must use an
+    // unopened GeckoSession instance". Kontrak
+    // NavigationDelegate.onNewSession: sesi yang dikembalikan
+    // HARUS instance baru yang BELUM dibuka; Gecko sendiri yang
+    // membukanya (session.open(runtime) di handler internalnya,
+    // dan melempar assertion bila isOpen). Kode lama memanggil
+    // popup.open(...) sendiri sebelum mengembalikan sesi, jadi
+    // setiap window.open/target=_blank (popup OAuth/login)
+    // membunuh proses. Perbaikan: buat instance baru, pasang
+    // delegate + view, JANGAN open/setActive di sini; Gecko yang
+    // membuka. setSession dengan sesi belum terbuka diizinkan
+    // GeckoView sejak v70. Sesi popup tidak pernah dipakai ulang:
+    // tiap popup instance baru, ditutup saat dialog ditutup.
     // ---------------------------------------------------------------
 
-    private fun openPopupSession(): GeckoSession {
+    private fun openPopupSession(): GeckoSession? {
         dismissPopup()
         val popup = GeckoSession(sessionSettings())
         attachDelegates(popup, isPopup = true)
-        popup.open(GeckoRuntimeHolder.getOrCreate(this))
+        // Guard lifecycle: sesi untuk Gecko wajib belum terbuka.
+        if (!PureLogic.canHandToGecko(popup.isOpen)) {
+            AppLog.log(
+                this, AppLog.Category.ERROR,
+                "Popup slot $slot dibatalkan: sesi sudah terbuka " +
+                    "(guard lifecycle)",
+            )
+            popup.close()
+            return null
+        }
         popupSession = popup
 
         val popupView = GeckoView(this)
         popupView.setSession(popup)
+        // Gecko membuka sesi sesudah onNewSession kembali; tandai
+        // aktif sesudah itu (frame berikutnya), bukan sebelumnya.
+        popupView.post {
+            if (popupSession === popup && popup.isOpen) {
+                popup.setActive(true)
+            }
+        }
         popupView.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f,
         )
@@ -717,6 +1085,7 @@ open class WebViewActivity : Activity() {
                 } catch (e: Exception) {
                     // Sudah tertutup.
                 }
+                if (popup.isOpen) popup.setActive(false)
                 popup.close()
             }
         }
@@ -768,6 +1137,13 @@ open class WebViewActivity : Activity() {
                             it.substringAfterLast('.')
                         },
                 )
+                if (!isAlive()) {
+                    callback.reject()
+                    return
+                }
+                // Permintaan lama diselesaikan dulu, tidak ditimpa
+                // diam-diam (audit S6).
+                resolvePendingAndroidPerm()
                 pendingAndroidPermCallback = callback
                 requestPermissions(wanted, REQ_ANDROID_PERMS)
             }
@@ -777,6 +1153,13 @@ open class WebViewActivity : Activity() {
                 perm: GeckoSession.PermissionDelegate.ContentPermission
             ): GeckoResult<Int> {
                 val result = GeckoResult<Int>()
+                if (!isAlive()) {
+                    result.complete(
+                        GeckoSession.PermissionDelegate
+                            .ContentPermission.VALUE_DENY
+                    )
+                    return result
+                }
                 // Origin peminta dari API Gecko (perm.uri), bukan
                 // tebakan URL halaman: iframe/popup bisa beda host.
                 val origin = originLabel(perm.uri)
@@ -803,6 +1186,7 @@ open class WebViewActivity : Activity() {
                                 result
                             )
                         } else {
+                            resolvePendingContentPerm()
                             pendingContentPermResult = result
                             pendingOriginLabel = originText
                             requestPermissions(
@@ -814,12 +1198,35 @@ open class WebViewActivity : Activity() {
                             )
                         }
                     }
+                    // Otomatis hanya yang tidak memberi akses data
+                    // lintas situs: penyimpanan persisten (anti-
+                    // eviction di container slot ini) dan autoplay
+                    // tanpa suara.
                     GeckoSession.PermissionDelegate.PERMISSION_PERSISTENT_STORAGE,
-                    GeckoSession.PermissionDelegate.PERMISSION_STORAGE_ACCESS,
-                    GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE,
-                    GeckoSession.PermissionDelegate.PERMISSION_MEDIA_KEY_SYSTEM_ACCESS ->
+                    GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE ->
                         result.complete(
                             GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
+                        )
+                    // Storage Access membuka cookie tak terpartisi
+                    // untuk embed (audit S3): sekarang ditanyakan ke
+                    // user dengan origin, tidak lagi otomatis. Login
+                    // embed (mis. Google) tetap bisa diizinkan user.
+                    GeckoSession.PermissionDelegate.PERMISSION_STORAGE_ACCESS ->
+                        askContentPermission(
+                            "Izinkan $originText memakai data login/" +
+                                "cookie-nya di dalam halaman ini? " +
+                                "Tanpa izin ini cookie pihak ketiga " +
+                                "tetap terisolasi per situs.",
+                            origin,
+                            result
+                        )
+                    GeckoSession.PermissionDelegate
+                        .PERMISSION_MEDIA_KEY_SYSTEM_ACCESS ->
+                        askContentPermission(
+                            "Izinkan $originText memakai DRM/media " +
+                                "terlindungi (media key)?",
+                            origin,
+                            result
                         )
                     else -> askContentPermission(
                         "Izinkan permintaan izin dari $originText?",
@@ -861,7 +1268,12 @@ open class WebViewActivity : Activity() {
                     "Izin $mediaWhat diminta slot $slot oleh " +
                         AppLog.hostOnly(uri),
                 )
+                if (!isAlive()) {
+                    callback.reject()
+                    return
+                }
                 if (needed.isNotEmpty()) {
+                    resolvePendingMedia()
                     pendingMediaCallback = callback
                     pendingMediaVideo = video
                     pendingMediaAudio = audio
@@ -884,8 +1296,14 @@ open class WebViewActivity : Activity() {
         origin: String,
         result: GeckoResult<Int>,
     ) {
+        if (!isAlive()) {
+            result.complete(
+                GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
+            )
+            return
+        }
         val isLocation = message.contains("lokasi")
-        IconDialogs.showConfirm(
+        trackDialog(IconDialogs.showConfirm(
             context = this,
             iconRes = if (isLocation) R.drawable.ic_location_on
             else R.drawable.ic_lock,
@@ -912,7 +1330,7 @@ open class WebViewActivity : Activity() {
             result.complete(
                 GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
             )
-        }
+        })
     }
 
     private fun askMediaPermission(
@@ -921,12 +1339,16 @@ open class WebViewActivity : Activity() {
         origin: String,
         callback: GeckoSession.PermissionDelegate.MediaCallback
     ) {
+        if (!isAlive()) {
+            callback.reject()
+            return
+        }
         val what = when {
             !video.isNullOrEmpty() && !audio.isNullOrEmpty() -> "kamera dan mikrofon"
             !video.isNullOrEmpty() -> "kamera"
             else -> "mikrofon"
         }
-        IconDialogs.showConfirm(
+        trackDialog(IconDialogs.showConfirm(
             context = this,
             iconRes = if (!video.isNullOrEmpty()) R.drawable.ic_videocam
             else R.drawable.ic_mic,
@@ -947,7 +1369,7 @@ open class WebViewActivity : Activity() {
                 "Izin $what diberikan slot $slot ke $origin",
             )
             callback.grant(video?.firstOrNull(), audio?.firstOrNull())
-        }
+        })
     }
 
     override fun onRequestPermissionsResult(
@@ -1038,13 +1460,17 @@ open class WebViewActivity : Activity() {
                 prompt: GeckoSession.PromptDelegate.AlertPrompt
             ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse> {
                 val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
+                if (!isAlive()) {
+                    result.complete(prompt.dismiss())
+                    return result
+                }
                 val origin = pageOriginLabel(isPopup)
                 AlertDialog.Builder(this@WebViewActivity)
                     .setTitle(prompt.title ?: origin)
                     .setMessage(withOrigin(origin, prompt.message))
                     .setPositiveButton("OK") { _, _ -> result.complete(prompt.dismiss()) }
                     .setOnCancelListener { result.complete(prompt.dismiss()) }
-                    .show()
+                    .show().also { trackDialog(it) }
                 return result
             }
 
@@ -1053,6 +1479,10 @@ open class WebViewActivity : Activity() {
                 prompt: GeckoSession.PromptDelegate.ButtonPrompt
             ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse> {
                 val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
+                if (!isAlive()) {
+                    result.complete(prompt.dismiss())
+                    return result
+                }
                 val origin = pageOriginLabel(isPopup)
                 AlertDialog.Builder(this@WebViewActivity)
                     .setTitle(prompt.title ?: origin)
@@ -1072,7 +1502,7 @@ open class WebViewActivity : Activity() {
                         )
                     }
                     .setOnCancelListener { result.complete(prompt.dismiss()) }
-                    .show()
+                    .show().also { trackDialog(it) }
                 return result
             }
 
@@ -1081,6 +1511,10 @@ open class WebViewActivity : Activity() {
                 prompt: GeckoSession.PromptDelegate.TextPrompt
             ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse> {
                 val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
+                if (!isAlive()) {
+                    result.complete(prompt.dismiss())
+                    return result
+                }
                 val input = EditText(this@WebViewActivity)
                 input.setText(prompt.defaultValue ?: "")
                 val origin = pageOriginLabel(isPopup)
@@ -1095,7 +1529,7 @@ open class WebViewActivity : Activity() {
                         result.complete(prompt.dismiss())
                     }
                     .setOnCancelListener { result.complete(prompt.dismiss()) }
-                    .show()
+                    .show().also { trackDialog(it) }
                 return result
             }
 
@@ -1104,6 +1538,10 @@ open class WebViewActivity : Activity() {
                 prompt: GeckoSession.PromptDelegate.AuthPrompt
             ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse> {
                 val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
+                if (!isAlive()) {
+                    result.complete(prompt.dismiss())
+                    return result
+                }
                 // Origin auth dari API Gecko; fallback origin halaman.
                 // Kredensial TIDAK pernah dicatat log (hanya origin).
                 val origin = prompt.authOptions.uri
@@ -1144,7 +1582,7 @@ open class WebViewActivity : Activity() {
                         result.complete(prompt.dismiss())
                     }
                     .setOnCancelListener { result.complete(prompt.dismiss()) }
-                    .show()
+                    .show().also { trackDialog(it) }
                 return result
             }
 
@@ -1153,6 +1591,10 @@ open class WebViewActivity : Activity() {
                 prompt: GeckoSession.PromptDelegate.ChoicePrompt
             ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse> {
                 val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
+                if (!isAlive()) {
+                    result.complete(prompt.dismiss())
+                    return result
+                }
                 val choices = prompt.choices.filter { !it.separator }
                 val labels = choices.map { it.label }.toTypedArray()
                 val multiple = prompt.type ==
@@ -1176,7 +1618,7 @@ open class WebViewActivity : Activity() {
                             result.complete(prompt.dismiss())
                         }
                         .setOnCancelListener { result.complete(prompt.dismiss()) }
-                        .show()
+                        .show().also { trackDialog(it) }
                 } else {
                     AlertDialog.Builder(this@WebViewActivity)
                         .setTitle(title)
@@ -1184,7 +1626,7 @@ open class WebViewActivity : Activity() {
                             result.complete(prompt.confirm(choices[which].id))
                         }
                         .setOnCancelListener { result.complete(prompt.dismiss()) }
-                        .show()
+                        .show().also { trackDialog(it) }
                 }
                 return result
             }
@@ -1194,7 +1636,13 @@ open class WebViewActivity : Activity() {
                 prompt: GeckoSession.PromptDelegate.FilePrompt
             ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse> {
                 val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
-                pendingFilePrompt?.dismiss()
+                if (!isAlive()) {
+                    result.complete(prompt.dismiss())
+                    return result
+                }
+                // Prompt file lama diselesaikan (result-nya
+                // di-complete), tidak ditimpa diam-diam (audit S6).
+                resolvePendingFilePrompt()
                 pendingFilePrompt = prompt
                 pendingFileResult = result
                 val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
@@ -1255,6 +1703,10 @@ open class WebViewActivity : Activity() {
                 prompt: GeckoSession.PromptDelegate.SharePrompt
             ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse> {
                 val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
+                if (!isAlive()) {
+                    result.complete(prompt.dismiss())
+                    return result
+                }
                 val text = listOfNotNull(prompt.text, prompt.uri)
                     .joinToString("\n")
                 val send = Intent(Intent.ACTION_SEND).apply {
@@ -1311,17 +1763,46 @@ open class WebViewActivity : Activity() {
         }
         // FilePrompt.confirm hanya menerima file URI, jadi salin dulu
         // berkas pilihan ke cache aplikasi (content:// tidak cukup).
+        // Batas: maks MAX_UPLOAD_FILES berkas, maks
+        // MAX_UPLOAD_BYTES per berkas (audit S7); nama aman + unik
+        // supaya tidak saling menimpa; cache dibersihkan berkala.
+        val limited = uris.take(MAX_UPLOAD_FILES)
         Thread {
-            val files = uris.mapNotNull { copyToCache(it) }
+            var tooLarge = false
+            val files = limited.mapNotNull { uri ->
+                try {
+                    copyToCache(uri)
+                } catch (_: TooLargeException) {
+                    tooLarge = true
+                    null
+                }
+            }
             runOnUiThread {
                 if (files.isEmpty()) {
-                    Toast.makeText(
-                        this,
-                        "Berkas tidak bisa dibaca",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    if (isAlive()) {
+                        Toast.makeText(
+                            this,
+                            if (tooLarge) {
+                                "Berkas terlalu besar (maks " +
+                                    "${MAX_UPLOAD_BYTES / (1024 * 1024)} MB " +
+                                    "per berkas), upload dibatalkan"
+                            } else {
+                                "Berkas tidak bisa dibaca"
+                            },
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
                     result.complete(prompt.dismiss())
                 } else {
+                    if (tooLarge && isAlive()) {
+                        Toast.makeText(
+                            this,
+                            "Sebagian berkas dilewati karena terlalu " +
+                                "besar (maks " +
+                                "${MAX_UPLOAD_BYTES / (1024 * 1024)} MB)",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
                     val chosen = if (prompt.type ==
                         GeckoSession.PromptDelegate.FilePrompt.Type.SINGLE
                     ) {
@@ -1335,17 +1816,84 @@ open class WebViewActivity : Activity() {
         }.start()
     }
 
+    private class TooLargeException : Exception()
+
+    /** Salin stream dengan batas ukuran; lempar [TooLargeException]. */
+    private fun copyCapped(
+        input: InputStream,
+        output: OutputStream,
+        maxBytes: Long,
+    ): Long {
+        val buffer = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            total += read
+            if (total > maxBytes) throw TooLargeException()
+            output.write(buffer, 0, read)
+        }
+        output.flush()
+        return total
+    }
+
     private fun copyToCache(uri: Uri): Uri? {
+        val safeName = PureLogic.sanitizeFileName(
+            queryDisplayName(uri),
+            "upload-${System.currentTimeMillis()}",
+        )
+        val dir = File(cacheDir, "uploads").apply { mkdirs() }
+        // Nama unik per salinan: dua berkas bernama sama tidak
+        // saling menimpa, dan sisa lama mudah dikenali umurnya.
+        val unique = "${System.currentTimeMillis()}-" +
+            "${(0..99999).random()}-$safeName"
+        val out = File(dir, unique)
         return try {
-            val name = queryDisplayName(uri) ?: "upload-${System.currentTimeMillis()}"
-            val dir = File(cacheDir, "uploads").apply { mkdirs() }
-            val out = File(dir, name.replace(Regex("[^A-Za-z0-9._-]"), "_"))
-            contentResolver.openInputStream(uri)?.use { input ->
-                out.outputStream().use { input.copyTo(it) }
-            } ?: return null
+            val input = contentResolver.openInputStream(uri) ?: return null
+            input.use { stream ->
+                out.outputStream().use { copyCapped(stream, it, MAX_UPLOAD_BYTES) }
+            }
             Uri.fromFile(out)
+        } catch (e: TooLargeException) {
+            out.delete()
+            throw e
         } catch (e: Exception) {
+            out.delete()
             null
+        }
+    }
+
+    /**
+     * Bersihkan cache upload: berkas > 1 jam dihapus (dokumen
+     * sensitif tidak tertinggal), dan bila total > batas, yang
+     * tertua dihapus dulu. Dipanggil di background saat profil
+     * dibuka; berkas yang baru disalin untuk upload berjalan
+     * berumur < 1 jam jadi tidak tersentuh.
+     */
+    private fun cleanupUploadCache() {
+        try {
+            val dir = File(cacheDir, "uploads")
+            val files = dir.listFiles()?.filter { it.isFile } ?: return
+            val cutoff = System.currentTimeMillis() - UPLOAD_CACHE_MAX_AGE_MS
+            var remaining = files.filter { file ->
+                if (file.lastModified() < cutoff) {
+                    file.delete()
+                    false
+                } else {
+                    true
+                }
+            }
+            var total = remaining.sumOf { it.length() }
+            if (total > UPLOAD_CACHE_MAX_BYTES) {
+                remaining = remaining.sortedBy { it.lastModified() }
+                for (file in remaining) {
+                    if (total <= UPLOAD_CACHE_MAX_BYTES) break
+                    total -= file.length()
+                    file.delete()
+                }
+            }
+        } catch (_: Exception) {
+            // Pembersihan cache tidak boleh mengganggu profil.
         }
     }
 
@@ -1364,6 +1912,10 @@ open class WebViewActivity : Activity() {
     // ---------------------------------------------------------------
     // Download: tulis stream respons Gecko ke folder Download.
     // Tidak membuka ulang URL (session/cookie slot tetap dipakai).
+    // Batas ukuran MAX_DOWNLOAD_BYTES; entri MediaStore pending
+    // dihapus bila gagal (audit S7). Android 9 (API 28) memakai
+    // folder Download khusus aplikasi (tanpa izin storage yang
+    // memang tidak diminta aplikasi ini).
     // ---------------------------------------------------------------
 
     private fun saveDownload(response: WebResponse) {
@@ -1381,6 +1933,26 @@ open class WebViewActivity : Activity() {
         val mime = response.headers["Content-Type"]
             ?.substringBefore(";")?.trim()
             ?.takeIf { it.contains("/") } ?: "application/octet-stream"
+        val declaredSize = response.headers["Content-Length"]
+            ?.toLongOrNull()
+        if (declaredSize != null && declaredSize > MAX_DOWNLOAD_BYTES) {
+            try {
+                body.close()
+            } catch (_: Exception) {
+            }
+            AppLog.log(
+                this, AppLog.Category.DOWNLOAD,
+                "Download ditolak slot $slot: $fileName terlalu besar " +
+                    "($declaredSize byte, maks $MAX_DOWNLOAD_BYTES)",
+            )
+            Toast.makeText(
+                this,
+                "Unduhan ditolak: berkas terlalu besar (maks " +
+                    "${MAX_DOWNLOAD_BYTES / (1024 * 1024)} MB)",
+                Toast.LENGTH_LONG,
+            ).show()
+            return
+        }
         AppLog.log(
             this, AppLog.Category.DOWNLOAD,
             "Download mulai slot $slot: $fileName dari " +
@@ -1388,7 +1960,9 @@ open class WebViewActivity : Activity() {
         )
         Toast.makeText(this, "Mengunduh $fileName…", Toast.LENGTH_SHORT).show()
         Thread {
-            val ok = try {
+            var failure: String? = null
+            var written = 0L
+            try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     val values = ContentValues().apply {
                         put(MediaStore.Downloads.DISPLAY_NAME, fileName)
@@ -1403,43 +1977,81 @@ open class WebViewActivity : Activity() {
                         MediaStore.Downloads.EXTERNAL_CONTENT_URI,
                         values
                     ) ?: throw IllegalStateException("MediaStore menolak")
-                    contentResolver.openOutputStream(uri)?.use { out ->
-                        body.use { it.copyTo(out) }
-                    } ?: throw IllegalStateException("Stream tujuan kosong")
+                    try {
+                        val out = contentResolver.openOutputStream(uri)
+                            ?: throw IllegalStateException("Stream tujuan kosong")
+                        out.use { stream ->
+                            body.use { input ->
+                                written = copyCapped(
+                                    input, stream, MAX_DOWNLOAD_BYTES,
+                                )
+                            }
+                        }
+                    } catch (e: Exception) {
+                        // Hapus entri pending: tidak ada berkas
+                        // setengah jadi tertinggal di Download.
+                        try {
+                            contentResolver.delete(uri, null, null)
+                        } catch (_: Exception) {
+                        }
+                        throw e
+                    }
                     values.clear()
                     values.put(MediaStore.Downloads.IS_PENDING, 0)
                     contentResolver.update(uri, values, null, null)
                 } else {
-                    @Suppress("DEPRECATION")
-                    val dir = Environment.getExternalStoragePublicDirectory(
+                    // Android 9: folder khusus aplikasi, tanpa izin
+                    // storage publik.
+                    val dir = getExternalFilesDir(
                         Environment.DIRECTORY_DOWNLOADS
-                    )
+                    ) ?: File(filesDir, "downloads")
                     dir.mkdirs()
-                    File(dir, fileName).outputStream().use { out ->
-                        body.use { it.copyTo(out) }
+                    val target = File(dir, fileName)
+                    try {
+                        target.outputStream().use { out ->
+                            body.use { input ->
+                                written = copyCapped(
+                                    input, out, MAX_DOWNLOAD_BYTES,
+                                )
+                            }
+                        }
+                    } catch (e: Exception) {
+                        target.delete()
+                        throw e
                     }
                 }
-                true
+            } catch (_: TooLargeException) {
+                failure = "terlalu besar (maks " +
+                    "${MAX_DOWNLOAD_BYTES / (1024 * 1024)} MB)"
             } catch (e: Exception) {
-                false
+                failure = e.javaClass.simpleName
             }
             AppLog.log(
                 this@WebViewActivity, AppLog.Category.DOWNLOAD,
-                if (ok) "Download selesai slot $slot: $fileName"
-                else "Download gagal slot $slot: $fileName",
+                if (failure == null) {
+                    "Download selesai slot $slot: $fileName ($written byte)"
+                } else {
+                    "Download gagal slot $slot: $fileName ($failure)"
+                },
             )
             runOnUiThread {
-                Toast.makeText(
-                    this,
-                    if (ok) "Unduhan selesai: $fileName"
-                    else "Unduhan gagal: $fileName",
-                    Toast.LENGTH_LONG
-                ).show()
+                if (isAlive()) {
+                    Toast.makeText(
+                        this,
+                        if (failure == null) {
+                            "Unduhan selesai: $fileName"
+                        } else {
+                            "Unduhan gagal: $fileName ($failure)"
+                        },
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
             }
         }.start()
     }
 
     private fun downloadFileName(response: WebResponse): String {
+        val fallback = "unduhan-${System.currentTimeMillis()}"
         val disposition = response.headers["Content-Disposition"]
         if (disposition != null) {
             val match = Regex("""filename\*?=(?:UTF-8''|")?([^";]+)""")
@@ -1451,14 +2063,11 @@ open class WebViewActivity : Activity() {
                 } catch (e: Exception) {
                     raw
                 }
-                return decoded.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                return PureLogic.sanitizeFileName(decoded, fallback)
             }
         }
         val last = Uri.parse(response.uri).lastPathSegment
-        if (!last.isNullOrBlank()) {
-            return last.replace(Regex("[^A-Za-z0-9._-]"), "_")
-        }
-        return "unduhan-${System.currentTimeMillis()}"
+        return PureLogic.sanitizeFileName(last, fallback)
     }
 
     companion object {
@@ -1468,14 +2077,29 @@ open class WebViewActivity : Activity() {
         const val EXTRA_SLOT = "slot"
         const val EXTRA_SERVICE_KEY = "service_key"
 
+        // Instance profil yang sedang hidup (satu sesi profil,
+        // audit T4). WeakReference supaya tidak menahan activity
+        // yang sudah dihancurkan sistem.
+        private var liveInstance: WeakReference<WebViewActivity>? = null
+
         private const val STATE_SESSION = "gecko_session_state"
+        private const val STATE_URL = "gecko_current_url"
         private const val REQ_FILE = 4101
         private const val REQ_ANDROID_PERMS = 4102
         private const val REQ_MEDIA = 4103
         private const val REQ_LOCATION = 4104
 
+        // Batas download/upload (audit S7).
+        private const val MAX_DOWNLOAD_BYTES = 512L * 1024 * 1024
+        private const val MAX_UPLOAD_BYTES = 100L * 1024 * 1024
+        private const val MAX_UPLOAD_FILES = 10
+        private const val UPLOAD_CACHE_MAX_AGE_MS = 60L * 60 * 1000
+        private const val UPLOAD_CACHE_MAX_BYTES = 200L * 1024 * 1024
+
+        // Skema file sengaja TIDAK diizinkan (audit temuan rendah
+        // 10): halaman web tidak punya alasan membuka file lokal.
         private val ALLOWED_SCHEMES = setOf(
-            "http", "https", "about", "data", "blob", "file"
+            "http", "https", "about", "data", "blob"
         )
     }
 }

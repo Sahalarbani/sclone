@@ -24,7 +24,7 @@
     <string name="pick_service">Pilih layanan</string>
     <string name="tab_profiles">Profil</string>
     <string name="tab_services">Layanan</string>
-    <string name="tab_debug">Debug</string>
+    <string name="tab_debug">Info &amp; Log</string>
     <string name="services_title">Layanan</string>
     <string name="services_subtitle">Pilih layanan untuk membuat profil baru.</string>
     <string name="services_empty_title">Layanan tidak ditemukan</string>
@@ -32,14 +32,14 @@
     <string name="category_ai">AI</string>
     <string name="category_social">Sosial</string>
     <string name="category_custom">Custom</string>
-    <string name="debug_title">Debug</string>
+    <string name="debug_title">Info &amp; Log</string>
     <string name="debug_subtitle">Log aktivitas untuk membantu perbaikan.</string>
     <string name="debug_info_title">Info aplikasi</string>
     <string name="debug_log_title">Log</string>
     <string name="debug_empty_title">Belum ada log</string>
     <string name="debug_empty">Aktivitas profil, navigasi, dan error akan tercatat di sini.</string>
     <string name="debug_filter_all">Semua</string>
-    <string name="debug_filter_slot">Slot</string>
+    <string name="debug_filter_slot">Profil</string>
     <string name="debug_filter_nav">Navigasi</string>
     <string name="debug_filter_error">Error</string>
     <string name="debug_copy_log">Salin log</string>
@@ -64,7 +64,7 @@
     <string name="menu_open_profile">Buka</string>
     <string name="edit_profile">Edit profil</string>
     <string name="menu_duplicate_profile">Duplikat ke slot baru</string>
-    <string name="menu_clear_slot_data">Hapus data slot</string>
+    <string name="menu_clear_slot_data">Hapus data profil</string>
     <string name="menu_delete_profile">Hapus profil</string>
     <string name="edit_url_warning">URL diubah: session login tetap tersimpan di slot ini, jadi akun/situs bisa tidak nyambung. Kamu mungkin harus login lagi atau akunnya berbeda dari yang diharapkan.</string>
     <string name="reload_icon">Muat ulang ikon</string>
@@ -78,4 +78,9 @@
     <string name="update_install">Pasang</string>
     <string name="update_available_title">Pembaruan tersedia</string>
     <string name="cd_update_icon">Ikon pembaruan</string>
+    <string name="licenses_title">Lisensi pihak ketiga</string>
+    <string name="licenses_summary">Mesin browser GeckoView (Mozilla) berlisensi MPL-2.0. AndroidX, Kotlin, SnakeYAML, dan ikon Material Symbols berlisensi Apache-2.0. Komponen Gecko tertentu berlisensi LGPL. Layanan Google Play (passkey/FIDO2) adalah perangkat lunak proprietary Google. Logo layanan adalah merek pemiliknya masing-masing, dipakai hanya untuk menandai tujuan profil. Rincian lengkap: THIRD_PARTY_NOTICES.md di repo.</string>
+    <string name="cd_tab_profiles">Tab Profil</string>
+    <string name="cd_tab_services">Tab Layanan</string>
+    <string name="cd_tab_info">Tab Info dan Log</string>
 </resources>

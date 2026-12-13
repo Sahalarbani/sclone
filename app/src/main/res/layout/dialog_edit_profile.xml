@@ -56,7 +56,7 @@
         android:layout_width="match_parent" android:layout_height="48dp"
         android:layout_marginTop="16dp" android:background="@drawable/bg_input"
         android:drawableStart="@drawable/ic_person" android:drawablePadding="8dp"
-        android:drawableTint="@color/ink_secondary" android:hint="@string/hint_name"
+        android:drawableTint="@color/ink_secondary" android:contentDescription="@string/hint_name" android:hint="@string/hint_name"
         android:inputType="textCapWords" android:maxLines="1"
         android:paddingStart="12dp" android:paddingEnd="12dp"
         android:textColor="@color/ink" android:textColorHint="@color/ink_tertiary"
@@ -66,7 +66,7 @@
         android:layout_width="match_parent" android:layout_height="48dp"
         android:layout_marginTop="12dp" android:background="@drawable/bg_input"
         android:drawableStart="@drawable/ic_language" android:drawablePadding="8dp"
-        android:drawableTint="@color/ink_secondary" android:hint="@string/hint_url"
+        android:drawableTint="@color/ink_secondary" android:contentDescription="@string/hint_url" android:hint="@string/hint_url"
         android:inputType="textUri" android:maxLines="1"
         android:paddingStart="12dp" android:paddingEnd="12dp"
         android:textColor="@color/ink" android:textColorHint="@color/ink_tertiary"
@@ -104,6 +104,16 @@
             android:lineSpacingMultiplier="1.25"
             android:text="@string/edit_url_warning" />
     </LinearLayout>
+
+    <!-- Pesan validasi inline: dialog tidak ditutup sebelum
+         nama/URL valid (audit S14). -->
+    <TextView
+        android:id="@+id/edit_error"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_12"
+        android:lineSpacingMultiplier="1.25"
+        android:textColor="@color/danger" android:textSize="14sp"
+        android:visibility="gone" />
 
     <LinearLayout
         android:layout_width="match_parent" android:layout_height="wrap_content"

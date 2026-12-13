@@ -20,66 +20,119 @@
          v0.4.0. v0.5.0 memuat libxul langsung dari base.apk
          (extractNativeLibs=false) dan crash native di HP user. -->
     <application android:extractNativeLibs="true">
+        <!-- MainActivity flavor gecko (audit T4/T5): singleTask
+             supaya relaunch dari launcher membawa daftar profil ke
+             depan dan menutup activity profil di atasnya (satu sesi
+             profil hidup, login tetap di container slot), bukan
+             menumpuk MainActivity + sesi Gecko baru. configChanges
+             supaya rotasi/resize/font tidak me-recreate layar dan
+             memutus state UI. Atribut lain (exported, intent-filter
+             launcher) diwarisi dari manifest main lewat merger. -->
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|fontScale|uiMode"
+            android:exported="true"
+            android:launchMode="singleTask" />
         <activity
             android:name=".WebSlot1Activity"
-            android:exported="false" />
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|fontScale|uiMode"
+            android:exported="false"
+            android:launchMode="singleTop" />
         <activity
             android:name=".WebSlot2Activity"
-            android:exported="false" />
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|fontScale|uiMode"
+            android:exported="false"
+            android:launchMode="singleTop" />
         <activity
             android:name=".WebSlot3Activity"
-            android:exported="false" />
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|fontScale|uiMode"
+            android:exported="false"
+            android:launchMode="singleTop" />
         <activity
             android:name=".WebSlot4Activity"
-            android:exported="false" />
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|fontScale|uiMode"
+            android:exported="false"
+            android:launchMode="singleTop" />
         <activity
             android:name=".WebSlot5Activity"
-            android:exported="false" />
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|fontScale|uiMode"
+            android:exported="false"
+            android:launchMode="singleTop" />
         <activity
             android:name=".WebSlot6Activity"
-            android:exported="false" />
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|fontScale|uiMode"
+            android:exported="false"
+            android:launchMode="singleTop" />
         <activity
             android:name=".WebSlot7Activity"
-            android:exported="false" />
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|fontScale|uiMode"
+            android:exported="false"
+            android:launchMode="singleTop" />
         <activity
             android:name=".WebSlot8Activity"
-            android:exported="false" />
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|fontScale|uiMode"
+            android:exported="false"
+            android:launchMode="singleTop" />
         <activity
             android:name=".WebSlot9Activity"
-            android:exported="false" />
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|fontScale|uiMode"
+            android:exported="false"
+            android:launchMode="singleTop" />
         <activity
             android:name=".WebSlot10Activity"
-            android:exported="false" />
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|fontScale|uiMode"
+            android:exported="false"
+            android:launchMode="singleTop" />
         <activity
             android:name=".WebSlot11Activity"
-            android:exported="false" />
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|fontScale|uiMode"
+            android:exported="false"
+            android:launchMode="singleTop" />
         <activity
             android:name=".WebSlot12Activity"
-            android:exported="false" />
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|fontScale|uiMode"
+            android:exported="false"
+            android:launchMode="singleTop" />
         <activity
             android:name=".WebSlot13Activity"
-            android:exported="false" />
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|fontScale|uiMode"
+            android:exported="false"
+            android:launchMode="singleTop" />
         <activity
             android:name=".WebSlot14Activity"
-            android:exported="false" />
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|fontScale|uiMode"
+            android:exported="false"
+            android:launchMode="singleTop" />
         <activity
             android:name=".WebSlot15Activity"
-            android:exported="false" />
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|fontScale|uiMode"
+            android:exported="false"
+            android:launchMode="singleTop" />
         <activity
             android:name=".WebSlot16Activity"
-            android:exported="false" />
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|fontScale|uiMode"
+            android:exported="false"
+            android:launchMode="singleTop" />
         <activity
             android:name=".WebSlot17Activity"
-            android:exported="false" />
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|fontScale|uiMode"
+            android:exported="false"
+            android:launchMode="singleTop" />
         <activity
             android:name=".WebSlot18Activity"
-            android:exported="false" />
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|fontScale|uiMode"
+            android:exported="false"
+            android:launchMode="singleTop" />
         <activity
             android:name=".WebSlot19Activity"
-            android:exported="false" />
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|fontScale|uiMode"
+            android:exported="false"
+            android:launchMode="singleTop" />
         <activity
             android:name=".WebSlot20Activity"
-            android:exported="false" />
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|fontScale|uiMode"
+            android:exported="false"
+            android:launchMode="singleTop" />
     </application>
 
 </manifest>

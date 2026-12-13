@@ -8,7 +8,7 @@
     android:paddingTop="4dp" android:paddingBottom="4dp">
     <ImageButton
         android:id="@+id/web_back"
-        android:layout_width="48dp" android:layout_height="48dp"
+        android:layout_width="@dimen/touch_target" android:layout_height="@dimen/touch_target"
         android:background="?android:attr/selectableItemBackgroundBorderless"
         android:contentDescription="@string/cd_back"
         android:padding="12dp" android:src="@drawable/ic_arrow_back"
@@ -47,23 +47,33 @@
                     android:maxLines="1" android:textColor="@color/accent"
                     android:textSize="12sp" android:textStyle="bold" />
             </LinearLayout>
+            <!-- Indikator skema (audit S4): gembok untuk https,
+                 peringatan untuk http tidak aman. Diisi
+                 WebViewActivity.updateHostBar; flavor webview
+                 membiarkannya gone. -->
+            <ImageView
+                android:id="@+id/web_scheme_icon"
+                android:layout_width="16dp" android:layout_height="16dp"
+                android:layout_marginStart="@dimen/space_8"
+                android:importantForAccessibility="no"
+                android:visibility="gone" />
             <TextView
                 android:id="@+id/web_host" style="@style/TextCaption"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginStart="8dp" android:ellipsize="end"
+                android:layout_marginStart="@dimen/space_8" android:ellipsize="end"
                 android:maxLines="1" />
         </LinearLayout>
     </LinearLayout>
     <ImageButton
         android:id="@+id/web_refresh"
-        android:layout_width="48dp" android:layout_height="48dp"
+        android:layout_width="@dimen/touch_target" android:layout_height="@dimen/touch_target"
         android:background="?android:attr/selectableItemBackgroundBorderless"
         android:contentDescription="@string/menu_reload"
         android:padding="12dp" android:src="@drawable/ic_refresh"
         android:tint="@color/ink" />
     <ImageButton
         android:id="@+id/web_menu"
-        android:layout_width="48dp" android:layout_height="48dp"
+        android:layout_width="@dimen/touch_target" android:layout_height="@dimen/touch_target"
         android:background="?android:attr/selectableItemBackgroundBorderless"
         android:contentDescription="@string/cd_menu"
         android:padding="12dp" android:src="@drawable/ic_more_vert"

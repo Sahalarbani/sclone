@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Layar profil Gecko: top bar bersama, progress halaman, GeckoView,
+     overlay error, dan overlay loading khusus pembuatan runtime
+     pertama (audit T7) supaya layar tidak beku tanpa keterangan. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:background="@color/bg" android:orientation="vertical">
@@ -23,5 +26,26 @@
             android:layout_height="match_parent" />
 
         <include layout="@layout/error_overlay" />
+
+        <LinearLayout
+            android:id="@+id/loading_container"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@color/bg" android:gravity="center"
+            android:orientation="vertical"
+            android:padding="@dimen/space_32"
+            android:visibility="gone">
+            <ProgressBar
+                android:layout_width="48dp" android:layout_height="48dp"
+                android:indeterminate="true"
+                android:indeterminateTint="@color/accent" />
+            <TextView
+                android:id="@+id/loading_text" style="@style/TextBody"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_16"
+                android:gravity="center"
+                android:lineSpacingMultiplier="1.25" />
+        </LinearLayout>
     </FrameLayout>
 </LinearLayout>

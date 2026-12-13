@@ -7,3 +7,8 @@ app/build/
 build/
 captures/
 *.hprof
+# Signing tidak boleh pernah ter-commit (audit S10/temuan rendah 18)
+*.keystore
+*.jks
+keystore/
+signing/

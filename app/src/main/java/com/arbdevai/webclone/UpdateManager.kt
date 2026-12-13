@@ -602,27 +602,12 @@ object UpdateManager {
     }
 
     /** "v0.5.0-gecko" / "0.5.0" -> [0,5,0]; null bila tidak cocok. */
-    fun parseVersion(raw: String?): IntArray? {
-        if (raw.isNullOrBlank()) return null
-        val match = Regex("""v?(\d+)\.(\d+)\.(\d+)(?:-.*)?""")
-            .matchEntire(raw.trim()) ?: return null
-        return intArrayOf(
-            match.groupValues[1].toInt(),
-            match.groupValues[2].toInt(),
-            match.groupValues[3].toInt(),
-        )
-    }
+    fun parseVersion(raw: String?): IntArray? = PureLogic.parseVersion(raw)
 
     private fun formatVersion(parts: IntArray): String =
         "${parts[0]}.${parts[1]}.${parts[2]}"
 
     /** Banding numerik semver: >0 bila a lebih baru dari b. */
-    fun compareVersions(a: String, b: String): Int {
-        val pa = parseVersion(a) ?: return -1
-        val pb = parseVersion(b) ?: return 1
-        for (i in 0 until 3) {
-            if (pa[i] != pb[i]) return pa[i] - pb[i]
-        }
-        return 0
-    }
+    fun compareVersions(a: String, b: String): Int =
+        PureLogic.compareVersions(a, b)
 }

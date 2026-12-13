@@ -47,6 +47,11 @@ object SlotData {
     enum class ClearOutcome { CLEARED, PENDING, FAILED }
 
     private const val PREFS = "gecko_pending_clear"
+    private const val RESUME_PREFS = "gecko_resume_url"
+    // Jendela pemulihan verifikasi: cukup untuk pindah aplikasi /
+    // proses dibunuh sistem di tengah verifikasi, tidak mengubah
+    // perilaku buka profil biasa sesudah lama tidak dipakai.
+    private const val RESUME_TTL_MS = 30L * 60 * 1000
     private const val MAX_ATTEMPTS = 3
     private const val RETRY_DELAY_MS = 700L
     private const val TIMEOUT_MS = 60_000L
@@ -67,6 +72,60 @@ object SlotData {
 
     fun isPending(context: Context, slot: Int): Boolean =
         prefs(context).getBoolean(contextIdFor(slot), false)
+
+    /**
+     * Simpan URL terakhir slot untuk pemulihan sesudah proses mati
+     * (kontinuitas verifikasi). Hanya bentuk aman
+     * [PureLogic.safeResumeUrl]: tanpa query/fragment/token path.
+     * State navigasi lengkap tetap hanya di state Gecko.
+     */
+    fun saveResumeUrl(context: Context, slot: Int, url: String?) {
+        val safe = PureLogic.safeResumeUrl(url) ?: return
+        try {
+            context.applicationContext
+                .getSharedPreferences(RESUME_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putString(contextIdFor(slot), safe)
+                .putLong(
+                    contextIdFor(slot) + "_at",
+                    System.currentTimeMillis(),
+                )
+                .apply()
+        } catch (_: Exception) {
+        }
+    }
+
+    /**
+     * URL pemulihan slot ini bila masih dalam jendela verifikasi
+     * (30 menit) dan slot tidak menunggu pembersihan data.
+     */
+    fun resumeUrl(context: Context, slot: Int): String? {
+        if (isPending(context, slot) || isClearing(slot)) return null
+        return try {
+            val prefs = context.applicationContext
+                .getSharedPreferences(RESUME_PREFS, Context.MODE_PRIVATE)
+            val at = prefs.getLong(contextIdFor(slot) + "_at", 0L)
+            if (System.currentTimeMillis() - at > RESUME_TTL_MS) {
+                null
+            } else {
+                prefs.getString(contextIdFor(slot), null)
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun clearResumeUrl(context: Context, slot: Int) {
+        try {
+            context.applicationContext
+                .getSharedPreferences(RESUME_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .remove(contextIdFor(slot))
+                .remove(contextIdFor(slot) + "_at")
+                .apply()
+        } catch (_: Exception) {
+        }
+    }
 
     /**
      * Daftarkan penutup sesi hidup slot ini (dipanggil saat pembersihan
@@ -96,6 +155,8 @@ object SlotData {
         slot: Int,
         onDone: (ClearOutcome) -> Unit,
     ) {
+        // Data slot dihapus: halaman terakhir tidak boleh dipulihkan.
+        clearResumeUrl(context, slot)
         val runtime = GeckoRuntimeHolder.peek()
         if (runtime == null && !isClearing(slot)) {
             markPending(context, slot)
